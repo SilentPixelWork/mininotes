@@ -3,7 +3,7 @@
 import * as db from "./db.js";
 import { findTodoFile, parseTodoNote } from "./td.js";
 import { INBOX_PATH, appendInboxCapture } from "./zettel.js";
-import { openCaptureModal, showToast } from "./ui/modals.js";
+import { openCaptureModal, setModalBackHook, showToast } from "./ui/modals.js";
 import { createNotesView } from "./ui/notesView.js";
 import { createTasksView } from "./ui/tasksView.js";
 import { createHabitsView } from "./ui/habitsView.js";
@@ -17,8 +17,46 @@ const state = {
   mobileBackFn: null,
 };
 
+// Lightweight history stack so Android hardware Back closes modals & returns from a note to the list.
+const backStack = [];
+let suppressPopCount = 0;
+
+function pushBackHandler(key, onBack) {
+  backStack.push({ key, onBack });
+  try {
+    history.pushState({ mnKey: key }, "");
+  } catch {
+    // ignore in restricted contexts
+  }
+}
+
+function popBackHandler(key) {
+  const idx = backStack.findLastIndex((x) => x.key === key);
+  if (idx === -1) return;
+  backStack.splice(idx, 1);
+  suppressPopCount++;
+  try {
+    history.back();
+  } catch {
+    suppressPopCount = Math.max(0, suppressPopCount - 1);
+  }
+}
+
+window.addEventListener("popstate", () => {
+  if (suppressPopCount > 0) {
+    suppressPopCount--;
+    return;
+  }
+  const top = backStack.pop();
+  if (top && top.onBack) top.onBack();
+});
+
+setModalBackHook({ push: pushBackHandler, pop: popBackHandler });
+
 const app = {
   state,
+  pushBackHandler,
+  popBackHandler,
 
   async reloadFiles() {
     state.files = await db.getAllFiles();
@@ -50,11 +88,13 @@ const app = {
     if (btn) btn.classList.toggle("hidden", !show);
   },
 
-  openSync() {
+  async openSync() {
+    await notesView.flushPendingSave();
     openSyncModal(this);
   },
 
-  syncNow() {
+  async syncNow() {
+    await notesView.flushPendingSave();
     runDirectSync(this);
   },
 
@@ -93,7 +133,8 @@ const app = {
     }
   },
 
-  setTab(tab) {
+  async setTab(tab) {
+    await notesView.flushPendingSave();
     state.tab = tab;
     document.querySelectorAll("[data-tab]").forEach((btn) => {
       const on = btn.dataset.tab === tab;
@@ -106,9 +147,28 @@ const app = {
   render() {
     const ws = document.getElementById("workspace");
     if (!ws) return;
+
+    // Preserve scroll positions across re-renders (only restore note-scroll when same note stays open).
+    const prevListScroll = ws.querySelector(".notes-list")?.scrollTop ?? null;
+    const prevNoteEl = ws.querySelector(".note-scroll");
+    const prevNoteScroll = prevNoteEl ? { key: prevNoteEl.dataset.scrollKey, top: prevNoteEl.scrollTop } : null;
+    const prevTasksScroll = ws.querySelector(".tasks-layout")?.scrollTop ?? null;
+    const prevHabitsScroll = ws.querySelector(".habits-layout")?.scrollTop ?? null;
+
     if (state.tab === "notes") notesView.render(ws);
     else if (state.tab === "tasks") tasksView.render(ws);
     else if (state.tab === "habits") habitsView.render(ws);
+
+    const nextList = ws.querySelector(".notes-list");
+    if (nextList && prevListScroll !== null) nextList.scrollTop = prevListScroll;
+    const nextNote = ws.querySelector(".note-scroll");
+    if (nextNote && prevNoteScroll && nextNote.dataset.scrollKey === prevNoteScroll.key) {
+      nextNote.scrollTop = prevNoteScroll.top;
+    }
+    const nextTasks = ws.querySelector(".tasks-layout");
+    if (nextTasks && prevTasksScroll !== null) nextTasks.scrollTop = prevTasksScroll;
+    const nextHabits = ws.querySelector(".habits-layout");
+    if (nextHabits && prevHabitsScroll !== null) nextHabits.scrollTop = prevHabitsScroll;
   },
 };
 
@@ -179,18 +239,30 @@ async function init() {
     }
   });
 
-  // Keep WIP elapsed timers ticking live every 30s when on Tasks tab
+  // Flush any debounced note edits when backgrounding or leaving the app.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") notesView.flushPendingSave();
+  });
+  window.addEventListener("pagehide", () => {
+    notesView.flushPendingSave();
+  });
+
+  // Update WIP elapsed timers in place every 30s without wiping inputs or closing mobile keyboards.
   setInterval(() => {
-    if (state.tab === "tasks") {
-      const todoFile = findTodoFile(state.files);
-      if (todoFile && todoFile.content.includes("|| WIP ||")) {
-        app.render();
-      }
-    }
+    if (state.tab === "tasks") tasksView.tickTimers();
   }, 30000);
 
-  // Register Service Worker for offline PWA + Android installability
+  // Register Service Worker & offer a 1-tap reload toast whenever a new version activates.
   if ("serviceWorker" in navigator) {
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController) return;
+      showToast("New version installed", "ok", {
+        actionLabel: "Reload",
+        onAction: () => window.location.reload(),
+        duration: 0,
+      });
+    });
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
 

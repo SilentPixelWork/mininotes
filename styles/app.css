@@ -893,6 +893,36 @@ button {
   text-decoration: underline;
 }
 
+.md-table-wrap {
+  overflow-x: auto;
+  margin: 1em 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+}
+
+.md-table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.md-table-wrap th,
+.md-table-wrap td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+}
+
+.md-table-wrap th {
+  background: var(--surface);
+  color: var(--fg-strong);
+  font-weight: 600;
+}
+
+.md-table-wrap tr:last-child td {
+  border-bottom: none;
+}
+
 .wikilink {
   display: inline-flex;
   align-items: center;

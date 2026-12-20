@@ -46,15 +46,22 @@ export function createNotesView(app) {
 
   async function selectNote(path, { enterEdit = false } = {}) {
     await flushPendingSave();
+    const wasReading = mobileReading;
     selectedPath = path;
     editMode = enterEdit;
     rawMode = false;
     mobileReading = true;
+    if (!wasReading && window.innerWidth <= 820 && app.pushBackHandler) {
+      app.pushBackHandler("note", () => backToList({ fromPop: true }));
+    }
     app.render();
   }
 
-  async function backToList() {
+  async function backToList({ fromPop = false } = {}) {
     await flushPendingSave();
+    if (!fromPop && mobileReading && app.popBackHandler) {
+      app.popBackHandler("note");
+    }
     mobileReading = false;
     app.render();
   }
@@ -67,11 +74,7 @@ export function createNotesView(app) {
         return;
       }
       await app.saveFile(path, content);
-      selectedPath = path;
-      editMode = true;
-      rawMode = false;
-      mobileReading = true;
-      app.render();
+      await selectNote(path, { enterEdit: true });
       showToast(`Created ${path} (saved locally)`, "ok");
     });
   }
@@ -482,6 +485,7 @@ export function createNotesView(app) {
 
     const scroll = document.createElement("div");
     scroll.className = "note-scroll";
+    scroll.dataset.scrollKey = note.path;
 
     const sheet = document.createElement("article");
     sheet.className = "note-sheet";
@@ -520,6 +524,11 @@ export function createNotesView(app) {
       sheet.append(area);
       setTimeout(autoGrow, 0);
     } else {
+      const getLatestNote = () => {
+        const rec = app.state.files.find((f) => f.path === note.path);
+        return rec ? parseNoteFile(rec) : note;
+      };
+
       // Editable Title (Apple Notes style)
       const titleInput = document.createElement("input");
       titleInput.className = "note-title-input";
@@ -527,15 +536,17 @@ export function createNotesView(app) {
       titleInput.placeholder = "Title";
       titleInput.setAttribute("dir", "auto");
       titleInput.addEventListener("change", async () => {
+        await flushPendingSave();
+        const cur = getLatestNote();
         const nextTitle = titleInput.value.trim();
-        if (!nextTitle || nextTitle === note.title) return;
-        const nextFm = { ...note.fm, title: nextTitle };
-        let nextBody = note.body;
+        if (!nextTitle || nextTitle === cur.title) return;
+        const nextFm = { ...cur.fm, title: nextTitle };
+        let nextBody = cur.body;
         if (/^# .*/m.test(nextBody)) {
           nextBody = nextBody.replace(/^# .*$/m, `# ${nextTitle}`);
         }
         const nextContent = buildNoteContent(nextFm, nextBody);
-        await app.saveFile(note.path, nextContent);
+        await app.saveFile(cur.path, nextContent);
         app.render();
       });
       sheet.append(titleInput);
@@ -552,8 +563,10 @@ export function createNotesView(app) {
         rm.textContent = "×";
         rm.title = `Remove #${tag}`;
         rm.onclick = async () => {
-          const nextFm = { ...note.fm, tags: note.tags.filter((t) => t !== tag) };
-          await app.saveFile(note.path, buildNoteContent(nextFm, note.body));
+          await flushPendingSave();
+          const cur = getLatestNote();
+          const nextFm = { ...cur.fm, tags: cur.tags.filter((t) => t !== tag) };
+          await app.saveFile(cur.path, buildNoteContent(nextFm, cur.body));
           app.render();
         };
         pill.append(label, rm);
@@ -571,10 +584,12 @@ export function createNotesView(app) {
             inp.className = "input";
             inp.placeholder = "Type a tag name…";
             const addAndClose = async (raw) => {
+              await flushPendingSave();
+              const cur = getLatestNote();
               const clean = raw.trim().replace(/^#/, "");
-              if (!clean || note.tags.includes(clean)) return close();
-              const nextFm = { ...note.fm, tags: [...note.tags, clean] };
-              await app.saveFile(note.path, buildNoteContent(nextFm, note.body));
+              if (!clean || cur.tags.includes(clean)) return close();
+              const nextFm = { ...cur.fm, tags: [...cur.tags, clean] };
+              await app.saveFile(cur.path, buildNoteContent(nextFm, cur.body));
               close();
               app.render();
             };
@@ -784,5 +799,7 @@ export function createNotesView(app) {
     render,
     openNewNoteFlow,
     selectNote,
+    flushPendingSave,
+    getSelectedPath: () => selectedPath,
   };
 }

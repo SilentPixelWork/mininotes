@@ -296,7 +296,7 @@ export function createTasksView(app) {
     strip.className = "today-strip";
     const summary = document.createElement("div");
     summary.className = "today-summary";
-    summary.innerHTML = `<span style="color:var(--muted);">Today</span><span class="today-clock">${dur(todayWall)}</span><span style="color:var(--muted);">· ${doneToday} done</span>`;
+    summary.innerHTML = `<span style="color:var(--muted);">Today</span><span class="today-clock" data-today-wall="1">${dur(todayWall)}</span><span style="color:var(--muted);">· ${doneToday} done</span>`;
     for (const [tg, mins] of Object.entries(byTagToday).sort((a, b) => b[1] - a[1])) {
       const span = document.createElement("span");
       span.style.fontSize = "12.5px";
@@ -354,7 +354,7 @@ export function createTasksView(app) {
         const stretchMins = stretchStart ? (Date.now() - stretchStart.getTime()) / 60000 : 0;
         const row = document.createElement("div");
         row.className = "wip-row";
-        row.innerHTML = `<div class="wip-title"><span>▶ #${wt.id}</span><span></span><span style="font-family:var(--font-mono);font-size:12px;">${dur(stretchMins)} (since ${stretchStart ? formatHM(stretchStart) : ""})</span></div>`;
+        row.innerHTML = `<div class="wip-title"><span>▶ #${wt.id}</span><span></span><span data-wip-start="${stretchStart ? stretchStart.getTime() : ""}" data-wip-since="${stretchStart ? formatHM(stretchStart) : ""}" style="font-family:var(--font-mono);font-size:12px;">${dur(stretchMins)} (since ${stretchStart ? formatHM(stretchStart) : ""})</span></div>`;
         row.querySelector(".wip-title span:nth-child(2)").textContent = wt.desc;
 
         const btns = document.createElement("div");
@@ -458,6 +458,7 @@ export function createTasksView(app) {
           tm.style.fontFamily = "var(--font-mono)";
           tm.style.color = isWip ? "var(--c-green)" : t.estimate && spent > t.estimate ? "var(--c-red)" : "var(--muted)";
           tm.textContent = `${dur(spent)}${t.estimate ? ` / ${dur(t.estimate)}` : ""}`;
+          if (isWip) tm.dataset.taskTimerId = String(t.id);
           meta.append(tm);
         }
         body.append(desc, meta);
@@ -771,5 +772,30 @@ export function createTasksView(app) {
     }
   }
 
-  return { render };
+  function tickTimers() {
+    const todoFile = findTodoFile(app.state.files);
+    if (!todoFile || !todoFile.content.includes("|| WIP ||")) return;
+    const { tasks } = parseMicroTasks(todoFile.content);
+    const { start: dayStart, end: dayEnd } = periodBounds("day");
+
+    const wallEl = document.querySelector("[data-today-wall]");
+    if (wallEl) wallEl.textContent = dur(wallMinutes(tasks, dayStart, dayEnd));
+
+    document.querySelectorAll("[data-wip-start]").forEach((el) => {
+      const startMs = Number(el.dataset.wipStart);
+      if (!startMs) return;
+      const mins = (Date.now() - startMs) / 60000;
+      el.textContent = `${dur(mins)} (since ${el.dataset.wipSince || ""})`;
+    });
+
+    document.querySelectorAll("[data-task-timer-id]").forEach((el) => {
+      const id = Number(el.dataset.taskTimerId);
+      const t = tasks.find((x) => x.id === id);
+      if (!t) return;
+      const spent = workedMinutes(t);
+      el.textContent = `${dur(spent)}${t.estimate ? ` / ${dur(t.estimate)}` : ""}`;
+    });
+  }
+
+  return { render, tickTimers };
 }

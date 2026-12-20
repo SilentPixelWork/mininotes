@@ -13,18 +13,44 @@ import {
   validateCustomId,
 } from "../zettel.js";
 
-export function showToast(message, kind = "") {
+let modalBackHook = null;
+
+export function setModalBackHook(hook) {
+  modalBackHook = hook;
+}
+
+export function showToast(message, kind = "", { actionLabel = null, onAction = null, duration = 2600 } = {}) {
   const root = document.getElementById("toast-root");
   if (!root) return;
   const el = document.createElement("div");
   el.className = `toast ${kind}`;
-  el.textContent = message;
+  const span = document.createElement("span");
+  span.textContent = message;
+  el.append(span);
+
+  if (actionLabel && onAction) {
+    el.style.pointerEvents = "auto";
+    el.style.display = "inline-flex";
+    el.style.alignItems = "center";
+    el.style.gap = "10px";
+    const btn = document.createElement("button");
+    btn.className = "btn btn-sm btn-primary";
+    btn.textContent = actionLabel;
+    btn.onclick = () => {
+      el.remove();
+      onAction();
+    };
+    el.append(btn);
+  }
+
   root.appendChild(el);
-  setTimeout(() => {
-    el.style.opacity = "0";
-    el.style.transition = "opacity 0.25s";
-    setTimeout(() => el.remove(), 260);
-  }, 2600);
+  if (duration > 0) {
+    setTimeout(() => {
+      el.style.opacity = "0";
+      el.style.transition = "opacity 0.25s";
+      setTimeout(() => el.remove(), 260);
+    }, duration);
+  }
 }
 
 export function openModal({ title, renderBody, renderFooter, onClose }) {
@@ -56,23 +82,33 @@ export function openModal({ title, renderBody, renderFooter, onClose }) {
   backdrop.append(card);
   root.append(backdrop);
 
-  const close = () => {
+  const modalId = `modal:${Date.now()}:${Math.random().toString(36).slice(2, 6)}`;
+  let closed = false;
+
+  const close = ({ fromPop = false } = {}) => {
+    if (closed) return;
+    closed = true;
     window.removeEventListener("keydown", onKey);
+    if (!fromPop && modalBackHook) modalBackHook.pop(modalId);
     backdrop.remove();
     if (onClose) onClose();
   };
+
+  if (modalBackHook) {
+    modalBackHook.push(modalId, () => close({ fromPop: true }));
+  }
 
   const onKey = (e) => {
     if (e.key === "Escape") close();
   };
   window.addEventListener("keydown", onKey);
-  closeBtn.addEventListener("click", close);
+  closeBtn.addEventListener("click", () => close());
   backdrop.addEventListener("click", (e) => {
     if (e.target === backdrop) close();
   });
 
-  if (renderBody) renderBody(body, close, { setTitle: (t) => (h3.textContent = t), foot });
-  if (renderFooter) renderFooter(foot, close);
+  if (renderBody) renderBody(body, () => close(), { setTitle: (t) => (h3.textContent = t), foot });
+  if (renderFooter) renderFooter(foot, () => close());
 
   return { close, body, foot };
 }

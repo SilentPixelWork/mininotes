@@ -1,6 +1,7 @@
 // Clean, safe, Apple-Notes-style Markdown renderer with:
 // - Interactive checkboxes bound to exact body line numbers
-// - Clickable [[wikilinks]] resolved against the vault
+// - Clickable [[wikilinks]] resolved against the vault (no double-escaping)
+// - Tables, code blocks, quotes, nested lists, smart bare URL linking
 // - Per-block dir="auto" so Arabic & English/French coexist naturally
 
 import { lookupWikilink } from "./zettel.js";
@@ -13,29 +14,51 @@ export function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
-function renderInline(text, notes) {
-  // Protect inline code spans first.
-  const codes = [];
-  let s = escapeHtml(text).replace(/`([^`]+)`/g, (_, code) => {
-    const idx = codes.push(`<code>${code}</code>`) - 1;
-    return `\u0000CODE${idx}\u0000`;
-  });
+function renderInline(rawText, notes) {
+  const tokens = [];
+  const stash = (html) => {
+    const idx = tokens.push(html) - 1;
+    return `\u0000TOK${idx}\u0000`;
+  };
 
-  // [[wikilinks]] and [[target|alias]]
+  let s = String(rawText || "");
+
+  // 1. Inline code spans (raw text escaped once)
+  s = s.replace(/`([^`]+)`/g, (_, code) => stash(`<code>${escapeHtml(code)}</code>`));
+
+  // 2. [[wikilinks]] and [[target|alias]] resolved on raw text (avoids double-escaping & or ")
   s = s.replace(/\[\[([^\]]+)\]\]/g, (_, raw) => {
-    const [target, alias] = raw.split("|");
+    const pipe = raw.indexOf("|");
+    const target = (pipe === -1 ? raw : raw.slice(0, pipe)).trim();
+    const alias = pipe === -1 ? "" : raw.slice(pipe + 1).trim();
     const hit = lookupWikilink(notes || [], target);
-    const label = (alias || (hit ? hit.title : target)).trim();
+    const label = alias || (hit ? hit.title : target);
     const cls = hit ? "wikilink" : "wikilink broken";
     const dest = hit ? escapeHtml(hit.path) : "";
-    return `<a href="#" class="${cls}" data-wikilink="${escapeHtml(target)}" data-path="${dest}">${label}</a>`;
+    return stash(
+      `<a href="#" class="${cls}" data-wikilink="${escapeHtml(target)}" data-path="${dest}">${escapeHtml(label)}</a>`
+    );
   });
 
-  // Markdown links [label](url)
-  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  // 3. Markdown links [label](https://...)
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) =>
+    stash(`<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`)
+  );
 
-  // Auto-link bare URLs
-  s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
+  // 4. Bare URLs — trim trailing sentence punctuation like .,;:!?
+  s = s.replace(/(^|[\s(])(https?:\/\/[^\s<>]+)/g, (_, lead, rawUrl) => {
+    let url = rawUrl;
+    let trail = "";
+    while (/[.,;:!?)\]]$/.test(url)) {
+      if (url.endsWith(")") && (url.match(/\(/g) || []).length >= (url.match(/\)/g) || []).length) break;
+      trail = url.slice(-1) + trail;
+      url = url.slice(0, -1);
+    }
+    return `${lead}${stash(`<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(url)}</a>`)}${trail}`;
+  });
+
+  // Escape remaining plain text once
+  s = escapeHtml(s);
 
   // Bold, italic, strikethrough
   s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
@@ -43,9 +66,24 @@ function renderInline(text, notes) {
   s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
   s = s.replace(/~~([^~]+)~~/g, "<del>$1</del>");
 
-  // Restore inline code
-  s = s.replace(/\u0000CODE(\d+)\u0000/g, (_, i) => codes[Number(i)]);
+  // Restore protected HTML tokens
+  s = s.replace(/\u0000TOK(\d+)\u0000/g, (_, i) => tokens[Number(i)]);
   return s;
+}
+
+function isTableHeader(lines, i) {
+  if (i + 1 >= lines.length) return false;
+  if (!lines[i].includes("|")) return false;
+  return /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(lines[i + 1]);
+}
+
+function splitTableRow(line) {
+  return line
+    .trim()
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split("|")
+    .map((c) => c.trim());
 }
 
 /**
@@ -102,6 +140,23 @@ export function renderMarkdown(body, notes = [], { skipFirstH1 = true } = {}) {
       continue;
     }
 
+    // Markdown Table
+    if (isTableHeader(lines, i)) {
+      const headers = splitTableRow(lines[i]);
+      i += 2; // skip header + separator
+      const rows = [];
+      while (i < lines.length && lines[i].trim() && lines[i].includes("|")) {
+        rows.push(splitTableRow(lines[i]));
+        i++;
+      }
+      const thead = `<thead><tr>${headers.map((h) => `<th dir="auto">${renderInline(h, notes)}</th>`).join("")}</tr></thead>`;
+      const tbody = `<tbody>${rows
+        .map((r) => `<tr>${headers.map((_, c) => `<td dir="auto">${renderInline(r[c] || "", notes)}</td>`).join("")}</tr>`)
+        .join("")}</tbody>`;
+      out.push(`<div class="md-table-wrap"><table>${thead}${tbody}</table></div>`);
+      continue;
+    }
+
     // Blockquote
     if (/^\s*>\s?/.test(line)) {
       const qLines = [];
@@ -129,6 +184,7 @@ export function renderMarkdown(body, notes = [], { skipFirstH1 = true } = {}) {
       !/^```/.test(lines[i].trim()) &&
       !/^\s*(?:---|\*\*\*|___)\s*$/.test(lines[i]) &&
       !/^#{1,6}\s+/.test(lines[i]) &&
+      !isTableHeader(lines, i) &&
       !/^\s*>\s?/.test(lines[i]) &&
       !/^\s*(?:[-*+]|\d+\.)\s+/.test(lines[i])
     ) {
@@ -162,7 +218,6 @@ function parseListBlock(lines, startIdx, notes) {
     i++;
   }
 
-  // Build nested HTML based on indentation depth
   const stack = [];
   const html = [];
 
