@@ -85,7 +85,8 @@ function nextUnder(prefix, ids) {
   let max = null;
   for (const id of takenSet(ids)) {
     const segs = segments(id);
-    if (segs && segs.length === depth && id.startsWith(prefix)) {
+    // Compare whole segments: "12a" is not a child of "1" even though it starts with "1".
+    if (segs && segs.length === depth && segs.slice(0, -1).join("") === prefix) {
       const last = segs[depth - 1];
       if (max === null || segCompare(max, last) < 0) {
         max = last;
@@ -182,29 +183,72 @@ export function parseFrontmatter(content) {
   return { fm, body, fmEndLine: endIdx };
 }
 
-/**
- * Rebuild file content preserving exact frontmatter structure and updating modified timestamp.
- */
-export function buildNoteContent(fm, body, { touchModified = true } = {}) {
-  const stamp = formatFrontmatterStamp();
-  if (!fm.hasFrontmatter) return body;
-  const lines = ["---"];
-  if (fm.id !== null && fm.id !== undefined) lines.push(`id: ${fm.id}`);
-  if (fm.title !== null && fm.title !== undefined) lines.push(`title: ${fm.title}`);
-  lines.push("tags:");
-  for (const tag of fm.tags || []) {
-    lines.push(`  - ${tag}`);
+function frontmatterEnd(lines) {
+  if (lines[0]?.trim() !== "---") return -1;
+  for (let i = 1; i < lines.length; i++) {
+    if (lines[i].trim() === "---") return i;
   }
-  if (fm.created) lines.push(`created: ${fm.created}`);
-  lines.push(`modified: ${touchModified ? stamp : fm.modified || stamp}`);
-  lines.push("---", "");
-  return lines.join("\n") + body;
+  return -1;
 }
 
+/** Bump `modified:` inside the frontmatter only (never a `modified:` line in the body). */
 export function touchModifiedField(content) {
+  const lines = String(content || "").split("\n");
+  const end = frontmatterEnd(lines);
+  if (end === -1) return content;
   const stamp = formatFrontmatterStamp();
-  if (!content.startsWith("---\n") && !content.startsWith("---\r\n")) return content;
-  return content.replace(/^modified:.*$/m, `modified: ${stamp}`);
+  for (let i = 1; i < end; i++) {
+    if (/^modified:/.test(lines[i])) {
+      lines[i] = lines[i].replace(/^modified:.*?(\r?)$/, `modified: ${stamp}$1`);
+      break;
+    }
+  }
+  return lines.join("\n");
+}
+
+/**
+ * Change `title` and/or `tags` by editing those lines in place, keeping every other frontmatter
+ * key, its order, and the tags style (inline `[a, b]` or a `- a` list) exactly as they were.
+ * Content without frontmatter is returned unchanged.
+ */
+export function updateFrontmatterFields(content, { title, tags } = {}) {
+  const lines = String(content || "").replace(/\r\n/g, "\n").split("\n");
+  const end = frontmatterEnd(lines);
+  if (end === -1) return content;
+  const fm = lines.slice(1, end);
+  const findKey = (key) => fm.findIndex((l) => new RegExp(`^${key}:`).test(l));
+
+  if (title !== undefined) {
+    const line = `title: ${title}`;
+    const at = findKey("title");
+    if (at >= 0) fm[at] = line;
+    else fm.splice(findKey("id") + 1, 0, line);
+  }
+
+  if (tags !== undefined) {
+    const at = findKey("tags");
+    if (at >= 0 && /^tags:\s*\S/.test(fm[at])) {
+      fm[at] = `tags: [${tags.join(", ")}]`;
+    } else {
+      let indent = "  ";
+      let count = 0;
+      if (at >= 0) {
+        while (at + 1 + count < fm.length && /^\s*-/.test(fm[at + 1 + count])) {
+          if (count === 0) indent = fm[at + 1].match(/^(\s*)/)[1];
+          count++;
+        }
+      }
+      const block = ["tags:", ...tags.map((t) => `${indent}- ${t}`)];
+      if (at >= 0) {
+        fm.splice(at, count + 1, ...block);
+      } else {
+        const before = fm.findIndex((l) => /^(created|modified):/.test(l));
+        fm.splice(before >= 0 ? before : fm.length, 0, ...block);
+      }
+    }
+  }
+
+  return touchModifiedField([lines[0], ...fm, ...lines.slice(end)].join("\n"));
 }
 
 /**

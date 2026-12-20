@@ -34,6 +34,7 @@ import {
   toggleMicroTask,
 } from "../tdm.js";
 import { noteTemplate } from "../zettel.js";
+import { escapeHtml } from "../markdown.js";
 import { openModal, showToast } from "./modals.js";
 
 export function createTasksView(app) {
@@ -300,7 +301,7 @@ export function createTasksView(app) {
     for (const [tg, mins] of Object.entries(byTagToday).sort((a, b) => b[1] - a[1])) {
       const span = document.createElement("span");
       span.style.fontSize = "12.5px";
-      span.innerHTML = `<span style="color:var(--c-${colors[tg] || "blue"});font-weight:600;">${tg}</span> <span style="color:var(--muted);">${dur(mins)}</span>`;
+      span.innerHTML = `<span style="color:var(--c-${colors[tg] || "blue"});font-weight:600;">${escapeHtml(tg)}</span> <span style="color:var(--muted);">${dur(mins)}</span>`;
       summary.append(span);
     }
 
@@ -767,7 +768,7 @@ export function createTasksView(app) {
       const r = document.createElement("div");
       r.className = "bar-row";
       const pct = Math.max(4, Math.round((mins / top) * 100));
-      r.innerHTML = `<span style="color:var(--c-${colors[name] || "blue"});font-weight:600;overflow:hidden;text-overflow:ellipsis;">${name}</span><span style="font-family:var(--font-mono);text-align:right;color:var(--muted);">${dur(mins)}</span><div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:var(--c-${colors[name] || "accent"});"></div></div>`;
+      r.innerHTML = `<span style="color:var(--c-${colors[name] || "blue"});font-weight:600;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(name)}</span><span style="font-family:var(--font-mono);text-align:right;color:var(--muted);">${dur(mins)}</span><div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:var(--c-${colors[name] || "accent"});"></div></div>`;
       panel.append(r);
     }
   }

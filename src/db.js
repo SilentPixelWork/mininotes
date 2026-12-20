@@ -1,6 +1,8 @@
 // Local-first IndexedDB storage for mininotes.
 // Nothing leaves the device until the user explicitly triggers Sync.
 
+import * as records from "./records.js";
+
 const DB_NAME = "mininotes_v1";
 const DB_VERSION = 1;
 
@@ -45,6 +47,40 @@ function tx(storeName, mode, fn) {
   );
 }
 
+/**
+ * Read the record at `path`, let `decide(cur)` pick a transition from records.js, and apply it —
+ * all inside one readwrite transaction so no other write can slip in between.
+ * Resolves to the record written (or null when deleted / left untouched).
+ */
+function updateFile(path, decide) {
+  return openDB().then(
+    (db) =>
+      new Promise((resolve, reject) => {
+        const t = db.transaction("files", "readwrite");
+        const store = t.objectStore("files");
+        let out = null;
+        const get = store.get(path);
+        get.onsuccess = () => {
+          try {
+            const action = decide(get.result || null);
+            if (action && action.put) {
+              store.put(action.put);
+              out = action.put;
+            } else if (action && action.del) {
+              store.delete(path);
+            }
+          } catch (err) {
+            t.abort();
+            reject(err);
+          }
+        };
+        t.oncomplete = () => resolve(out);
+        t.onerror = () => reject(t.error);
+        t.onabort = () => reject(t.error || new Error("IndexedDB transaction aborted"));
+      })
+  );
+}
+
 export async function getAllFiles() {
   return tx("files", "readonly", (s) => s.getAll());
 }
@@ -53,77 +89,32 @@ export async function getFile(path) {
   return tx("files", "readonly", (s) => s.get(path));
 }
 
-function stripFrontmatterModified(text) {
-  const norm = String(text || "").replace(/\r\n/g, "\n");
-  if (!norm.startsWith("---\n")) return norm;
-  const end = norm.indexOf("\n---", 4);
-  if (end === -1) return norm;
-  const fm = norm.slice(0, end).replace(/^modified:.*$/m, "modified: __IGNORED__");
-  return fm + norm.slice(end);
+export function saveLocalFile(path, content) {
+  return updateFile(path, (cur) => records.localSave(cur, path, content));
 }
 
-export async function saveLocalFile(path, content) {
-  const existing = await getFile(path);
-  const baseContent = existing ? existing.baseContent : null;
-  const baseSha = existing ? existing.baseSha : null;
-
-  // If the edit reverted back to the synced content (ignoring auto-bumped `modified:`),
-  // restore the exact baseContent and clear dirty so Sync doesn't prompt for a no-op change.
-  let finalContent = content;
-  let dirty = baseSha === null;
-  if (baseContent !== null) {
-    const unchanged =
-      content === baseContent || stripFrontmatterModified(content) === stripFrontmatterModified(baseContent);
-    if (unchanged) {
-      finalContent = baseContent;
-      dirty = false;
-    } else {
-      dirty = true;
-    }
-  }
-
-  const rec = {
-    path,
-    content: finalContent,
-    baseContent,
-    baseSha,
-    dirty,
-    deleted: false,
-    updatedAt: Date.now(),
-  };
-  await tx("files", "readwrite", (s) => s.put(rec));
-  return rec;
+export function deleteLocalFile(path) {
+  return updateFile(path, (cur) => records.localDelete(cur));
 }
 
-export async function deleteLocalFile(path) {
-  const existing = await getFile(path);
-  if (!existing) return;
-  if (!existing.baseSha) {
-    // Never synced to GitHub — safe to remove completely.
-    await tx("files", "readwrite", (s) => s.delete(path));
-    return;
-  }
-  const rec = {
-    ...existing,
-    deleted: true,
-    dirty: true,
-    updatedAt: Date.now(),
-  };
-  await tx("files", "readwrite", (s) => s.put(rec));
+/** Unconditional write of a synced file (e.g. imports). Sync itself uses the guarded variants below. */
+export function putSyncedFile(path, content, sha) {
+  return updateFile(path, (cur) => ({ put: records.syncedRecord(path, content, sha, cur) }));
 }
 
-export async function putSyncedFile(path, content, sha) {
-  const rec = {
-    path,
-    content,
-    baseContent: content,
-    baseSha: sha,
-    dirty: false,
-    deleted: false,
-    updatedAt: Date.now(),
-  };
-  await tx("files", "readwrite", (s) => s.put(rec));
-  return rec;
+/** Pull: write remote content only if the local record is still `expected` (null = didn't exist). */
+export function applyRemoteFile(path, content, sha, expected) {
+  return updateFile(path, (cur) => records.applyRemote(cur, expected, path, content, sha));
+}
+
+/** Push succeeded: mark clean, or rebase a record that was edited while the push was in flight. */
+export function markPushedFile(path, content, sha, expected) {
+  return updateFile(path, (cur) => records.markPushed(cur, expected, path, content, sha));
+}
+
+/** The file is gone from GitHub: drop it locally unless it was edited meanwhile. */
+export function markRemoteDeletedFile(path, expected) {
+  return updateFile(path, (cur) => records.markRemoteDeleted(cur, expected));
 }
 
 export async function hardDeleteFile(path) {
@@ -181,6 +172,7 @@ export async function importMarkdownFiles(entries) {
         baseSha: null,
         dirty: false,
         deleted: false,
+        rev: 1,
         updatedAt: Date.now(),
       })
     );

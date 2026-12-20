@@ -2,7 +2,6 @@
 
 import {
   allTags,
-  buildNoteContent,
   filterNotes,
   findBacklinks,
   lookupWikilink,
@@ -11,6 +10,7 @@ import {
   sortNotesFolgezettel,
   sortNotesRecent,
   touchModifiedField,
+  updateFrontmatterFields,
 } from "../zettel.js";
 import { renderMarkdown, toggleCheckboxInBody } from "../markdown.js";
 import { openInsertLinkModal, openModal, openNewZettelModal, showToast } from "./modals.js";
@@ -540,12 +540,11 @@ export function createNotesView(app) {
         const cur = getLatestNote();
         const nextTitle = titleInput.value.trim();
         if (!nextTitle || nextTitle === cur.title) return;
-        const nextFm = { ...cur.fm, title: nextTitle };
-        let nextBody = cur.body;
-        if (/^# .*/m.test(nextBody)) {
-          nextBody = nextBody.replace(/^# .*$/m, `# ${nextTitle}`);
+        let nextContent = cur.content;
+        if (/^# .*/m.test(cur.body)) {
+          nextContent = replaceBodyPreservingFrontmatter(cur.content, cur.body.replace(/^# .*$/m, `# ${nextTitle}`));
         }
-        const nextContent = buildNoteContent(nextFm, nextBody);
+        nextContent = updateFrontmatterFields(nextContent, { title: nextTitle });
         await app.saveFile(cur.path, nextContent);
         app.render();
       });
@@ -565,8 +564,8 @@ export function createNotesView(app) {
         rm.onclick = async () => {
           await flushPendingSave();
           const cur = getLatestNote();
-          const nextFm = { ...cur.fm, tags: cur.tags.filter((t) => t !== tag) };
-          await app.saveFile(cur.path, buildNoteContent(nextFm, cur.body));
+          const tags = cur.tags.filter((t) => t !== tag);
+          await app.saveFile(cur.path, updateFrontmatterFields(cur.content, { tags }));
           app.render();
         };
         pill.append(label, rm);
@@ -588,8 +587,8 @@ export function createNotesView(app) {
               const cur = getLatestNote();
               const clean = raw.trim().replace(/^#/, "");
               if (!clean || cur.tags.includes(clean)) return close();
-              const nextFm = { ...cur.fm, tags: [...cur.tags, clean] };
-              await app.saveFile(cur.path, buildNoteContent(nextFm, cur.body));
+              const tags = [...cur.tags, clean];
+              await app.saveFile(cur.path, updateFrontmatterFields(cur.content, { tags }));
               close();
               app.render();
             };

@@ -143,6 +143,12 @@ export async function syncWithGitHub(cfg, db, { resolveConflict, onProgress = ()
   const commit = await gh(clean, `/repos/${owner}/${repo}/git/commits/${remoteCommitSha}`);
   const remoteTreeSha = commit.tree.sha;
   const treeRes = await gh(clean, `/repos/${owner}/${repo}/git/trees/${remoteTreeSha}?recursive=1`);
+  if (treeRes.truncated) {
+    // A partial listing would make every missing path look deleted on GitHub.
+    throw new Error(
+      "GitHub returned a truncated file list (repository too large for one tree request) — sync stopped, nothing changed."
+    );
+  }
 
   const remoteMap = new Map();
   for (const item of treeRes.tree || []) {
@@ -159,6 +165,7 @@ export async function syncWithGitHub(cfg, db, { resolveConflict, onProgress = ()
 
   const cleanPulls = [];
   const conflicts = [];
+  const keepLocal = new Set(); // conflicts the user resolved with "Keep Local"
   const allPaths = new Set([...remoteMap.keys(), ...localMap.keys()]);
 
   for (const path of allPaths) {
@@ -166,21 +173,21 @@ export async function syncWithGitHub(cfg, db, { resolveConflict, onProgress = ()
     const local = localMap.get(path) || null;
 
     if (remoteSha && !local) {
-      cleanPulls.push({ path, remoteSha });
+      cleanPulls.push({ path, remoteSha, local: null });
     } else if (!remoteSha && local) {
       if (!local.dirty) {
         if (local.baseSha) {
-          await db.hardDeleteFile(path);
+          await db.markRemoteDeletedFile(path, local);
           removed++;
         }
       } else if (local.deleted) {
-        await db.hardDeleteFile(path);
+        await db.markRemoteDeletedFile(path, local);
       } else if (local.baseSha) {
         conflicts.push({ path, local, remoteSha: null });
       }
     } else if (remoteSha && local) {
       if (!local.dirty) {
-        if (remoteSha !== local.baseSha) cleanPulls.push({ path, remoteSha });
+        if (remoteSha !== local.baseSha) cleanPulls.push({ path, remoteSha, local });
       } else if (remoteSha !== local.baseSha) {
         conflicts.push({ path, local, remoteSha });
       }
@@ -191,10 +198,11 @@ export async function syncWithGitHub(cfg, db, { resolveConflict, onProgress = ()
   if (cleanPulls.length) {
     let done = 0;
     onProgress(`Pulling ${cleanPulls.length} file${cleanPulls.length > 1 ? "s" : ""}…`);
-    await runPool(cleanPulls, CONCURRENCY, async ({ path, remoteSha }) => {
+    await runPool(cleanPulls, CONCURRENCY, async ({ path, remoteSha, local }) => {
       const text = await fetchBlobText(clean, remoteSha);
-      await db.putSyncedFile(path, text, remoteSha);
-      pulled++;
+      // Skipped if edited during the download; the next sync then reports a conflict.
+      const written = await db.applyRemoteFile(path, text, remoteSha, local);
+      if (written) pulled++;
       done++;
       onProgress(`Pulled ${done}/${cleanPulls.length}…`);
     });
@@ -212,13 +220,15 @@ export async function syncWithGitHub(cfg, db, { resolveConflict, onProgress = ()
       });
       if (choice === "abort") return { aborted: true, pulled, pushed, removed };
       if (choice === "remote") {
-        await db.hardDeleteFile(path);
+        await db.markRemoteDeletedFile(path, local);
         removed++;
+      } else {
+        keepLocal.add(path);
       }
     } else {
       const remoteText = await fetchBlobText(clean, remoteSha);
       if (!local.deleted && remoteText === local.content) {
-        await db.putSyncedFile(path, remoteText, remoteSha);
+        await db.applyRemoteFile(path, remoteText, remoteSha, local);
         continue;
       }
       const choice = await resolveConflict({
@@ -230,15 +240,20 @@ export async function syncWithGitHub(cfg, db, { resolveConflict, onProgress = ()
       });
       if (choice === "abort") return { aborted: true, pulled, pushed, removed };
       if (choice === "remote") {
-        await db.putSyncedFile(path, remoteText, remoteSha);
-        pulled++;
+        if (await db.applyRemoteFile(path, remoteText, remoteSha, local)) pulled++;
+      } else {
+        keepLocal.add(path);
       }
     }
   }
 
   // Step 3: Upload all remaining dirty files in parallel & create one commit
+  // Only push files based on the remote version we just read (or explicitly kept). A file whose
+  // pull was skipped because it was edited mid-sync is left dirty: the next sync shows the conflict
+  // instead of silently overwriting the remote change.
   const dirtyFiles = await db.getDirtyFiles();
-  const toPush = dirtyFiles.filter((f) => !(f.deleted && !remoteMap.has(f.path)));
+  const upToDate = (f) => keepLocal.has(f.path) || (f.baseSha || null) === (remoteMap.get(f.path) || null);
+  const toPush = dirtyFiles.filter((f) => !(f.deleted && !remoteMap.has(f.path)) && upToDate(f));
 
   if (toPush.length > 0) {
     onProgress(`Pushing ${toPush.length} change${toPush.length > 1 ? "s" : ""}…`);
@@ -275,11 +290,12 @@ export async function syncWithGitHub(cfg, db, { resolveConflict, onProgress = ()
       body: { sha: newCommit.sha, force: false },
     });
 
+    // `f` is the snapshot that was pushed: anything edited since keeps its newer content.
     for (const f of toPush) {
       if (f.deleted) {
-        await db.hardDeleteFile(f.path);
+        await db.markRemoteDeletedFile(f.path, f);
       } else {
-        await db.putSyncedFile(f.path, f.content, newShas.get(f.path));
+        await db.markPushedFile(f.path, f.content, newShas.get(f.path), f);
       }
       pushed++;
     }
@@ -287,7 +303,7 @@ export async function syncWithGitHub(cfg, db, { resolveConflict, onProgress = ()
     await db.saveConfig({ lastCommitSha: newCommit.sha, lastSyncedAt: Date.now() });
   } else {
     for (const f of dirtyFiles) {
-      if (f.deleted) await db.hardDeleteFile(f.path);
+      if (f.deleted) await db.markRemoteDeletedFile(f.path, f);
     }
     await db.saveConfig({ lastCommitSha: remoteCommitSha, lastSyncedAt: Date.now() });
   }

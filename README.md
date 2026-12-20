@@ -36,3 +36,10 @@ Open `http://localhost:8080` in your browser. You can either connect your GitHub
 - `Alt + N` — New Zettel note
 - `Alt + C` — Quick capture to `0-inbox.md`
 - `Alt + S` — Open Sync modal
+
+## Tests
+The parsers and the sync engine are covered by `node:test` (no dependencies). Sync is tested end to end against an in-memory GitHub:
+
+```bash
+node --test        # or: npm test
+```
