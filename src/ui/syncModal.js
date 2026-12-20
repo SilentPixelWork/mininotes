@@ -1,4 +1,5 @@
-// Explicit Manual Sync modal: pending local changes, GitHub config, conflict resolution, and local folder import.
+// One-tap Sync (topbar button / Alt+S) with conflict prompts, plus the Settings panel
+// (GitHub connection & token, unsynced changes, local folder import).
 
 import * as db from "../db.js";
 import { normalizeRepoConfig, syncWithGitHub, verifyRepo } from "../github.js";
@@ -64,14 +65,28 @@ function promptConflictModal({ path, localContent, remoteContent, localDeleted, 
   });
 }
 
+function summarize(res) {
+  if (res.aborted) return ["Sync aborted — no changes pushed", "err"];
+  if (!res.pulled && !res.pushed && !res.removed) return ["Already up to date", "ok"];
+  const parts = [];
+  if (res.pulled) parts.push(`↓${res.pulled} pulled`);
+  if (res.pushed) parts.push(`↑${res.pushed} pushed`);
+  if (res.removed) parts.push(`×${res.removed} removed`);
+  return [`Synced · ${parts.join(" · ")}`, "ok"];
+}
+
 /**
- * 1-tap direct sync. Opens settings modal only if GitHub credentials aren't configured yet.
+ * One-tap sync. If GitHub isn't connected yet, opens Settings and syncs automatically
+ * right after the connection is saved — the user never has to tap Sync twice.
  */
 export async function runDirectSync(app) {
   if (app.state.syncing) return;
   const cfg = normalizeRepoConfig(await db.getConfig());
   if (!cfg.owner || !cfg.repo || !cfg.token) {
-    openSyncModal(app);
+    openSettingsModal(app, {
+      notice: "Connect your GitHub repository once — sync starts right after.",
+      afterConnect: () => runDirectSync(app),
+    });
     return;
   }
 
@@ -79,67 +94,141 @@ export async function runDirectSync(app) {
   try {
     const res = await syncWithGitHub(cfg, db, {
       resolveConflict: promptConflictModal,
+      onProgress: (msg) => app.setSyncProgress(msg),
     });
     await app.reloadFiles();
-    if (res.aborted) {
-      showToast("Sync aborted — no changes pushed", "err");
-    } else if (!res.pulled && !res.pushed && !res.removed) {
-      showToast("Already up to date", "ok");
-    } else {
-      const parts = [];
-      if (res.pulled) parts.push(`↓${res.pulled} pulled`);
-      if (res.pushed) parts.push(`↑${res.pushed} pushed`);
-      if (res.removed) parts.push(`×${res.removed} removed`);
-      showToast(`Synced · ${parts.join(" · ")}`, "ok");
-    }
+    const [msg, kind] = summarize(res);
+    showToast(msg, kind);
   } catch (err) {
-    showToast(err.message, "err");
+    const authProblem = [401, 403, 404].includes(err.status);
+    const offline = err instanceof TypeError; // fetch() network failure
+    const msg = offline ? "Can't reach GitHub (offline?) — your changes stay saved on this device" : err.message;
+    showToast(msg, "err", {
+      actionLabel: authProblem ? "Settings" : null,
+      onAction: authProblem ? () => openSettingsModal(app) : null,
+      duration: authProblem ? 8000 : 2600,
+    });
   } finally {
     app.setSyncing(false);
   }
 }
 
-export async function openSyncModal(app) {
+function section(title) {
+  const el = document.createElement("div");
+  el.className = "field-label";
+  el.textContent = title;
+  return el;
+}
+
+/**
+ * Settings panel: GitHub connection (stored only on this device), unsynced changes, local import.
+ * `afterConnect` runs once the connection has been verified and saved (used by first-time Sync).
+ */
+export async function openSettingsModal(app, { notice = "", afterConnect = null } = {}) {
   const cfg = await db.getConfig();
   const dirty = await db.getDirtyFiles();
 
   openModal({
-    title: "Sync & Repository",
+    title: "Settings",
     renderBody(body, close) {
-      // ---- 1. Pending Local Changes & Sync Trigger ----
-      const statusCard = document.createElement("div");
-      statusCard.style.display = "flex";
-      statusCard.style.flexDirection = "column";
-      statusCard.style.gap = "8px";
-      statusCard.style.padding = "12px";
-      statusCard.style.borderRadius = "11px";
-      statusCard.style.background = "var(--bg)";
-      statusCard.style.border = "1px solid var(--border-subtle)";
+      if (notice) {
+        const n = document.createElement("div");
+        n.style.fontSize = "13px";
+        n.style.padding = "10px 12px";
+        n.style.borderRadius = "10px";
+        n.style.background = "var(--bg)";
+        n.style.border = "1px solid var(--border-subtle)";
+        n.textContent = notice;
+        body.append(n);
+      }
 
-      const topLine = document.createElement("div");
-      topLine.style.display = "flex";
-      topLine.style.alignItems = "center";
-      topLine.style.justifyContent = "space-between";
-      topLine.style.gap = "8px";
+      // ---- 1. GitHub connection ----
+      const status = document.createElement("div");
+      status.style.fontSize = "12px";
+      status.style.color = "var(--muted)";
+      const connected = cfg.owner && cfg.repo && cfg.token;
+      const lastStr = cfg.lastSyncedAt ? new Date(cfg.lastSyncedAt).toLocaleString() : "never";
+      status.textContent = connected
+        ? `Connected to ${cfg.owner}/${cfg.repo} (${cfg.branch}) · last sync ${lastStr}`
+        : "Not connected yet";
 
-      const metaTxt = document.createElement("div");
-      metaTxt.style.fontSize = "13px";
-      const lastStr = cfg.lastSyncedAt ? new Date(cfg.lastSyncedAt).toLocaleString() : "Never synced";
-      metaTxt.innerHTML = `<strong>${dirty.length} unsynced local change${dirty.length === 1 ? "" : "s"}</strong><div style="font-size:12px;color:var(--muted);">Last sync: ${lastStr}</div>`;
+      const mkInput = (placeholder, value, type = "text") => {
+        const el = document.createElement("input");
+        el.className = "input";
+        el.type = type;
+        el.placeholder = placeholder;
+        el.value = value || "";
+        return el;
+      };
+      const ownerIn = mkInput("GitHub username (owner)", cfg.owner);
+      const repoIn = mkInput("Repository name (e.g. notes_hub)", cfg.repo || "notes_hub");
+      const branchIn = mkInput("Branch (default: main)", cfg.branch || "main");
+      const tokenIn = mkInput("Fine-grained GitHub PAT (Contents: Read & Write)", cfg.token, "password");
 
-      const syncNowBtn = document.createElement("button");
-      syncNowBtn.className = "btn btn-primary";
-      syncNowBtn.textContent = "Sync Now";
+      const btnRow = document.createElement("div");
+      btnRow.style.display = "flex";
+      btnRow.style.gap = "8px";
+      btnRow.style.flexWrap = "wrap";
 
-      topLine.append(metaTxt, syncNowBtn);
-      statusCard.append(topLine);
+      const saveBtn = document.createElement("button");
+      saveBtn.className = "btn btn-primary btn-sm";
+      saveBtn.textContent = afterConnect ? "Save & Sync" : "Save & Test Connection";
+      saveBtn.onclick = async () => {
+        saveBtn.disabled = true;
+        try {
+          const next = normalizeRepoConfig({
+            owner: ownerIn.value,
+            repo: repoIn.value,
+            branch: branchIn.value,
+            token: tokenIn.value,
+          });
+          ownerIn.value = next.owner;
+          repoIn.value = next.repo;
+          tokenIn.value = next.token;
+          const info = await verifyRepo(next);
+          await db.saveConfig({ ...next, branch: info.branch });
+          branchIn.value = info.branch;
+          if (afterConnect) {
+            close();
+            afterConnect();
+          } else {
+            status.textContent = `Connected to ${info.fullName} (${info.branch}) · last sync ${lastStr}`;
+            showToast(`Connected to ${info.fullName} (${info.branch})`, "ok");
+          }
+        } catch (err) {
+          showToast(err.message, "err");
+        } finally {
+          saveBtn.disabled = false;
+        }
+      };
+      btnRow.append(saveBtn);
 
-      const progressEl = document.createElement("div");
-      progressEl.style.fontSize = "12px";
-      progressEl.style.color = "var(--c-blue)";
-      progressEl.className = "hidden";
-      statusCard.append(progressEl);
+      if (connected) {
+        const forgetBtn = document.createElement("button");
+        forgetBtn.className = "btn btn-sm btn-danger";
+        forgetBtn.textContent = "Forget Token";
+        forgetBtn.title = "Remove the GitHub token from this device (local notes are kept)";
+        forgetBtn.onclick = async () => {
+          await db.saveConfig({ token: "" });
+          tokenIn.value = "";
+          status.textContent = "Not connected — token removed from this device";
+          forgetBtn.remove();
+          showToast("Token removed from this device", "ok");
+        };
+        btnRow.append(forgetBtn);
+      }
 
+      body.append(
+        section("GitHub notes repository (stored only on this device)"),
+        status,
+        ownerIn,
+        repoIn,
+        branchIn,
+        tokenIn,
+        btnRow
+      );
+
+      // ---- 2. Unsynced changes (read-only; tap Sync in the top bar to push them) ----
       if (dirty.length) {
         const list = document.createElement("div");
         list.style.display = "flex";
@@ -159,185 +248,14 @@ export async function openSyncModal(app) {
           row.firstElementChild.textContent = f.path;
           list.append(row);
         }
-        statusCard.append(list);
+        body.append(section(`${dirty.length} unsynced local change${dirty.length === 1 ? "" : "s"}`), list);
       }
 
-      const conflictSlot = document.createElement("div");
-      conflictSlot.className = "hidden";
-      statusCard.append(conflictSlot);
-
-      body.append(statusCard);
-
-      // ---- 2. GitHub Repo Settings ----
-      const formTitle = document.createElement("div");
-      formTitle.className = "field-label";
-      formTitle.textContent = "GitHub Notes Repository (stored only on this device)";
-
-      const ownerIn = document.createElement("input");
-      ownerIn.className = "input";
-      ownerIn.placeholder = "GitHub username (owner)";
-      ownerIn.value = cfg.owner;
-
-      const repoIn = document.createElement("input");
-      repoIn.className = "input";
-      repoIn.placeholder = "Repository name (e.g. notes_hub)";
-      repoIn.value = cfg.repo || "notes_hub";
-
-      const branchIn = document.createElement("input");
-      branchIn.className = "input";
-      branchIn.placeholder = "Branch (default: main)";
-      branchIn.value = cfg.branch || "main";
-
-      const tokenIn = document.createElement("input");
-      tokenIn.className = "input";
-      tokenIn.type = "password";
-      tokenIn.placeholder = "Fine-grained GitHub PAT (Contents: Read & Write)";
-      tokenIn.value = cfg.token;
-
-      const btnRow = document.createElement("div");
-      btnRow.style.display = "flex";
-      btnRow.style.gap = "8px";
-      btnRow.style.flexWrap = "wrap";
-
-      const saveCfgBtn = document.createElement("button");
-      saveCfgBtn.className = "btn btn-sm";
-      saveCfgBtn.textContent = "Save & Test Connection";
-
-      const currentFormCfg = () => {
-        const clean = normalizeRepoConfig({
-          owner: ownerIn.value,
-          repo: repoIn.value,
-          branch: branchIn.value,
-          token: tokenIn.value,
-        });
-        ownerIn.value = clean.owner;
-        repoIn.value = clean.repo;
-        branchIn.value = clean.branch;
-        tokenIn.value = clean.token;
-        return clean;
-      };
-
-      saveCfgBtn.onclick = async () => {
-        saveCfgBtn.disabled = true;
-        try {
-          const next = currentFormCfg();
-          const info = await verifyRepo(next);
-          await db.saveConfig({ ...next, branch: info.branch });
-          branchIn.value = info.branch;
-          showToast(`Connected to ${info.fullName} (${info.branch})`, "ok");
-        } catch (err) {
-          showToast(err.message, "err");
-        } finally {
-          saveCfgBtn.disabled = false;
-        }
-      };
-
-      const runSync = async () => {
-        const next = currentFormCfg();
-        if (!next.owner || !next.repo || !next.token) {
-          showToast("Fill in owner, repo, and token first.", "err");
-          return;
-        }
-        await db.saveConfig(next);
-        syncNowBtn.disabled = true;
-        app.setSyncing(true);
-        progressEl.classList.remove("hidden");
-        conflictSlot.classList.add("hidden");
-
-        try {
-          const res = await syncWithGitHub(next, db, {
-            onProgress(msg) {
-              progressEl.textContent = msg;
-            },
-            resolveConflict({ path, localContent, remoteContent, localDeleted, remoteDeleted }) {
-              return new Promise((resolve) => {
-                conflictSlot.classList.remove("hidden");
-                conflictSlot.innerHTML = "";
-                const h = document.createElement("div");
-                h.style.fontWeight = "650";
-                h.style.color = "var(--c-red)";
-                h.style.marginBottom = "6px";
-                h.textContent = `Conflict on ${path}`;
-
-                const locBox = document.createElement("div");
-                locBox.className = "diff-box";
-                locBox.textContent = localDeleted ? "(Deleted locally)" : localContent || "";
-                const remBox = document.createElement("div");
-                remBox.className = "diff-box";
-                remBox.textContent = remoteDeleted ? "(Deleted on GitHub)" : remoteContent || "";
-
-                const lLbl = document.createElement("div");
-                lLbl.className = "field-label";
-                lLbl.textContent = "Your Local Version:";
-                const rLbl = document.createElement("div");
-                rLbl.className = "field-label";
-                rLbl.style.marginTop = "8px";
-                rLbl.textContent = "Remote GitHub Version:";
-
-                const actions = document.createElement("div");
-                actions.style.display = "flex";
-                actions.style.gap = "6px";
-                actions.style.marginTop = "8px";
-
-                const keepLocal = document.createElement("button");
-                keepLocal.className = "btn btn-sm btn-primary";
-                keepLocal.textContent = "Keep Local";
-                keepLocal.onclick = () => {
-                  conflictSlot.classList.add("hidden");
-                  resolve("local");
-                };
-
-                const useRemote = document.createElement("button");
-                useRemote.className = "btn btn-sm";
-                useRemote.textContent = "Use Remote";
-                useRemote.onclick = () => {
-                  conflictSlot.classList.add("hidden");
-                  resolve("remote");
-                };
-
-                const abort = document.createElement("button");
-                abort.className = "btn btn-sm btn-danger";
-                abort.textContent = "Abort";
-                abort.onclick = () => {
-                  conflictSlot.classList.add("hidden");
-                  resolve("abort");
-                };
-
-                actions.append(keepLocal, useRemote, abort);
-                conflictSlot.append(h, lLbl, locBox, rLbl, remBox, actions);
-              });
-            },
-          });
-
-          await app.reloadFiles();
-          if (res.aborted) {
-            showToast("Sync aborted — no changes pushed", "err");
-          } else {
-            showToast(`Synced · ↓${res.pulled} pulled · ↑${res.pushed} pushed`, "ok");
-            close();
-          }
-        } catch (err) {
-          showToast(err.message, "err");
-        } finally {
-          syncNowBtn.disabled = false;
-          app.setSyncing(false);
-          progressEl.classList.add("hidden");
-        }
-      };
-
-      syncNowBtn.onclick = runSync;
-      btnRow.append(saveCfgBtn);
-      body.append(formTitle, ownerIn, repoIn, branchIn, tokenIn, btnRow);
-
-      // ---- 3. Local Folder Import (for testing locally without a token) ----
+      // ---- 3. Local folder import (for testing without a token) ----
       const divider = document.createElement("hr");
       divider.style.border = "none";
       divider.style.borderTop = "1px solid var(--border-subtle)";
       divider.style.width = "100%";
-
-      const impLabel = document.createElement("div");
-      impLabel.className = "field-label";
-      impLabel.textContent = "Local Preview Import (optional — load a local notes_hub copy into browser storage)";
 
       const fileInput = document.createElement("input");
       fileInput.type = "file";
@@ -369,7 +287,12 @@ export async function openSyncModal(app) {
       impBtn.textContent = "Import Local Folder (.md)";
       impBtn.onclick = () => fileInput.click();
 
-      body.append(divider, impLabel, impBtn, fileInput);
+      body.append(
+        divider,
+        section("Local preview import (optional — load a local notes_hub copy into browser storage)"),
+        impBtn,
+        fileInput
+      );
     },
   });
 }

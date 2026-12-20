@@ -255,7 +255,7 @@ export function createTasksView(app) {
       const syncBtn = document.createElement("button");
       syncBtn.className = "btn btn-primary";
       syncBtn.textContent = "Sync GitHub Repo";
-      syncBtn.onclick = () => app.openSync();
+      syncBtn.onclick = () => app.syncNow();
       const createBtn = document.createElement("button");
       createBtn.className = "btn";
       createBtn.textContent = "Create Todo Note";

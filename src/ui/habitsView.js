@@ -86,7 +86,7 @@ export function createHabitsView(app) {
       const sBtn = document.createElement("button");
       sBtn.className = "btn btn-primary";
       sBtn.textContent = "Sync GitHub Repo";
-      sBtn.onclick = () => app.openSync();
+      sBtn.onclick = () => app.syncNow();
       const cBtn = document.createElement("button");
       cBtn.className = "btn";
       cBtn.textContent = "Create Habits Note";

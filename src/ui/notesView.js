@@ -303,8 +303,8 @@ export function createNotesView(app) {
         if (!allNotes.length) {
           const btn = document.createElement("button");
           btn.className = "btn btn-primary btn-sm";
-          btn.textContent = "Connect GitHub / Import Folder";
-          btn.onclick = () => app.openSync();
+          btn.textContent = "Sync from GitHub";
+          btn.onclick = () => app.syncNow();
           empty.append(btn);
         }
         listEl.append(empty);
@@ -389,8 +389,8 @@ export function createNotesView(app) {
       b1.onclick = openNewNoteFlow;
       const b2 = document.createElement("button");
       b2.className = "btn";
-      b2.textContent = "Sync / Connect Repo";
-      b2.onclick = () => app.openSync();
+      b2.textContent = "Sync from GitHub";
+      b2.onclick = () => app.syncNow();
       row.append(b1, b2);
       empty.append(row);
       pane.append(empty);

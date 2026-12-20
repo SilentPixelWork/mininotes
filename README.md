@@ -26,7 +26,7 @@ Open `http://localhost:8080` in your browser. You can either connect your GitHub
 ## Install on Nothing Phone 3 (No Cables)
 1. Open `https://<your-username>.github.io/mininotes/` in Chrome (or Brave) on your Nothing Phone 3.
 2. Tap **⋮ → Add to Home screen → Install**.
-3. Open **mininotes** from your home screen, tap **Sync**, and enter:
+3. Open **mininotes** from your home screen and tap **Sync**. The first time, it asks once for (later taps sync instantly; change these under ⚙ Settings):
    - Your GitHub username
    - Repo: `notes_hub`
    - Branch: `main`
@@ -35,7 +35,7 @@ Open `http://localhost:8080` in your browser. You can either connect your GitHub
 ## Shortcuts (Dell Work PC / ThinkPad)
 - `Alt + N` — New Zettel note
 - `Alt + C` — Quick capture to `0-inbox.md`
-- `Alt + S` — Open Sync modal
+- `Alt + S` — Sync now (the ⚙ gear opens Settings: GitHub connection & token, local import)
 
 ## Tests
 The parsers and the sync engine are covered by `node:test` (no dependencies). Sync is tested end to end against an in-memory GitHub:

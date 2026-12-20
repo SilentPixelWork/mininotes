@@ -1,4 +1,4 @@
-const CACHE_NAME = "mininotes-v6";
+const CACHE_NAME = "mininotes-v7";
 const ASSETS = [
   "./",
   "./index.html",

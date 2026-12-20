@@ -7,7 +7,7 @@ import { openCaptureModal, setModalBackHook, showToast } from "./ui/modals.js";
 import { createNotesView } from "./ui/notesView.js";
 import { createTasksView } from "./ui/tasksView.js";
 import { createHabitsView } from "./ui/habitsView.js";
-import { openSyncModal, runDirectSync } from "./ui/syncModal.js";
+import { openSettingsModal, runDirectSync } from "./ui/syncModal.js";
 
 const state = {
   tab: "notes", // "notes" | "tasks" | "habits"
@@ -82,15 +82,21 @@ const app = {
     this.updateTopbar();
   },
 
+  /** Short live progress on the Sync button itself (e.g. "Pulled 3/12…"). */
+  setSyncProgress(msg) {
+    const label = document.getElementById("sync-label");
+    if (label && state.syncing) label.textContent = msg.replace(/…$/, "") + "…";
+  },
+
   setMobileBack(show, handler = null) {
     state.mobileBackFn = handler;
     const btn = document.getElementById("btn-mobile-back");
     if (btn) btn.classList.toggle("hidden", !show);
   },
 
-  async openSync() {
+  async openSettings() {
     await notesView.flushPendingSave();
-    openSyncModal(this);
+    openSettingsModal(this);
   },
 
   async syncNow() {
@@ -221,7 +227,7 @@ async function init() {
     await db.setMeta("theme", next);
   });
 
-  document.getElementById("btn-settings")?.addEventListener("click", () => app.openSync());
+  document.getElementById("btn-settings")?.addEventListener("click", () => app.openSettings());
   document.getElementById("btn-sync")?.addEventListener("click", () => app.syncNow());
 
   // Global keyboard shortcuts (Dell work PC / ThinkPad)
