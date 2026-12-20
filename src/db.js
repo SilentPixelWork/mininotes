@@ -53,14 +53,38 @@ export async function getFile(path) {
   return tx("files", "readonly", (s) => s.get(path));
 }
 
+function stripFrontmatterModified(text) {
+  const norm = String(text || "").replace(/\r\n/g, "\n");
+  if (!norm.startsWith("---\n")) return norm;
+  const end = norm.indexOf("\n---", 4);
+  if (end === -1) return norm;
+  const fm = norm.slice(0, end).replace(/^modified:.*$/m, "modified: __IGNORED__");
+  return fm + norm.slice(end);
+}
+
 export async function saveLocalFile(path, content) {
   const existing = await getFile(path);
   const baseContent = existing ? existing.baseContent : null;
   const baseSha = existing ? existing.baseSha : null;
-  const dirty = baseSha === null || content !== baseContent;
+
+  // If the edit reverted back to the synced content (ignoring auto-bumped `modified:`),
+  // restore the exact baseContent and clear dirty so Sync doesn't prompt for a no-op change.
+  let finalContent = content;
+  let dirty = baseSha === null;
+  if (baseContent !== null) {
+    const unchanged =
+      content === baseContent || stripFrontmatterModified(content) === stripFrontmatterModified(baseContent);
+    if (unchanged) {
+      finalContent = baseContent;
+      dirty = false;
+    } else {
+      dirty = true;
+    }
+  }
+
   const rec = {
     path,
-    content,
+    content: finalContent,
     baseContent,
     baseSha,
     dirty,

@@ -207,6 +207,28 @@ export function touchModifiedField(content) {
   return content.replace(/^modified:.*$/m, `modified: ${stamp}`);
 }
 
+/**
+ * Replace only the markdown body while preserving the exact existing frontmatter bytes,
+ * updating only `modified:`. Prevents accidental frontmatter diffs when editing text.
+ */
+export function replaceBodyPreservingFrontmatter(originalContent, newBody) {
+  const norm = (originalContent || "").replace(/\r\n/g, "\n");
+  const lines = norm.split("\n");
+  if (lines[0]?.trim() !== "---") return newBody;
+  let endIdx = -1;
+  for (let i = 1; i < lines.length; i++) {
+    if (lines[i].trim() === "---") {
+      endIdx = i;
+      break;
+    }
+  }
+  if (endIdx === -1) return newBody;
+  const hasBlankSep = lines[endIdx + 1] === "";
+  const fmText = lines.slice(0, endIdx + 1).join("\n");
+  const rebuilt = fmText + (hasBlankSep ? "\n\n" : "\n") + newBody;
+  return touchModifiedField(rebuilt);
+}
+
 export function noteTemplate(id, title, tags) {
   const stamp = formatFrontmatterStamp();
   const cleanTags = tags && tags.length ? tags : [...DEFAULT_TAGS];

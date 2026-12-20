@@ -139,6 +139,11 @@ async function init() {
 
   document.getElementById("btn-capture")?.addEventListener("click", triggerQuickCapture);
 
+  document.getElementById("btn-new-note")?.addEventListener("click", () => {
+    if (state.tab !== "notes") app.setTab("notes");
+    notesView.openNewNoteFlow();
+  });
+
   document.getElementById("btn-theme")?.addEventListener("click", async () => {
     const next = state.theme === "dark" ? "light" : "dark";
     applyTheme(next);
