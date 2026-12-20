@@ -4,6 +4,101 @@ import * as db from "../db.js";
 import { normalizeRepoConfig, syncWithGitHub, verifyRepo } from "../github.js";
 import { openModal, showToast } from "./modals.js";
 
+function promptConflictModal({ path, localContent, remoteContent, localDeleted, remoteDeleted }) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (choice) => {
+      if (settled) return;
+      settled = true;
+      resolve(choice);
+    };
+
+    openModal({
+      title: `Sync Conflict · ${path}`,
+      onClose: () => finish("abort"),
+      renderBody(body, close, { foot }) {
+        const lLbl = document.createElement("div");
+        lLbl.className = "field-label";
+        lLbl.textContent = "Your Local Version:";
+        const locBox = document.createElement("div");
+        locBox.className = "diff-box";
+        locBox.textContent = localDeleted ? "(Deleted locally)" : localContent || "";
+
+        const rLbl = document.createElement("div");
+        rLbl.className = "field-label";
+        rLbl.textContent = "Remote GitHub Version:";
+        const remBox = document.createElement("div");
+        remBox.className = "diff-box";
+        remBox.textContent = remoteDeleted ? "(Deleted on GitHub)" : remoteContent || "";
+
+        body.append(lLbl, locBox, rLbl, remBox);
+
+        const keepLocal = document.createElement("button");
+        keepLocal.className = "btn btn-sm btn-primary";
+        keepLocal.textContent = "Keep Local";
+        keepLocal.onclick = () => {
+          finish("local");
+          close();
+        };
+
+        const useRemote = document.createElement("button");
+        useRemote.className = "btn btn-sm";
+        useRemote.textContent = "Use Remote";
+        useRemote.onclick = () => {
+          finish("remote");
+          close();
+        };
+
+        const abort = document.createElement("button");
+        abort.className = "btn btn-sm btn-danger";
+        abort.textContent = "Abort";
+        abort.onclick = () => {
+          finish("abort");
+          close();
+        };
+
+        foot.append(abort, useRemote, keepLocal);
+      },
+      renderFooter() {},
+    });
+  });
+}
+
+/**
+ * 1-tap direct sync. Opens settings modal only if GitHub credentials aren't configured yet.
+ */
+export async function runDirectSync(app) {
+  if (app.state.syncing) return;
+  const cfg = normalizeRepoConfig(await db.getConfig());
+  if (!cfg.owner || !cfg.repo || !cfg.token) {
+    openSyncModal(app);
+    return;
+  }
+
+  app.setSyncing(true);
+  try {
+    const res = await syncWithGitHub(cfg, db, {
+      resolveConflict: promptConflictModal,
+    });
+    await app.reloadFiles();
+    if (res.aborted) {
+      showToast("Sync aborted — no changes pushed", "err");
+    } else if (!res.pulled && !res.pushed && !res.removed) {
+      showToast("Already up to date", "ok");
+    } else {
+      const parts = [];
+      if (res.pulled) parts.push(`↓${res.pulled} pulled`);
+      if (res.pushed) parts.push(`↑${res.pushed} pushed`);
+      if (res.removed) parts.push(`×${res.removed} removed`);
+      showToast(`Synced · ${parts.join(" · ")}`, "ok");
+    }
+  } catch (err) {
+    showToast(err.message, "err");
+  } finally {
+    app.setSyncing(false);
+  }
+}
+
 export async function openSyncModal(app) {
   const cfg = await db.getConfig();
   const dirty = await db.getDirtyFiles();

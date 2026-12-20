@@ -7,7 +7,7 @@ import { openCaptureModal, showToast } from "./ui/modals.js";
 import { createNotesView } from "./ui/notesView.js";
 import { createTasksView } from "./ui/tasksView.js";
 import { createHabitsView } from "./ui/habitsView.js";
-import { openSyncModal } from "./ui/syncModal.js";
+import { openSyncModal, runDirectSync } from "./ui/syncModal.js";
 
 const state = {
   tab: "notes", // "notes" | "tasks" | "habits"
@@ -54,19 +54,30 @@ const app = {
     openSyncModal(this);
   },
 
+  syncNow() {
+    runDirectSync(this);
+  },
+
   updateTopbar() {
     const dirtyCount = state.files.filter((f) => f.dirty).length;
     const syncBtn = document.getElementById("btn-sync");
     const syncDot = document.getElementById("sync-dot");
+    const syncLabel = document.getElementById("sync-label");
     const badge = document.getElementById("dirty-count");
 
-    if (syncBtn) syncBtn.classList.toggle("has-dirty", dirtyCount > 0);
+    if (syncBtn) {
+      syncBtn.classList.toggle("has-dirty", dirtyCount > 0);
+      syncBtn.disabled = state.syncing;
+    }
     if (syncDot) {
       syncDot.className = "sync-dot " + (state.syncing ? "syncing" : dirtyCount > 0 ? "dirty" : "synced");
     }
+    if (syncLabel) {
+      syncLabel.textContent = state.syncing ? "Syncing…" : "Sync";
+    }
     if (badge) {
       badge.textContent = String(dirtyCount);
-      badge.classList.toggle("hidden", dirtyCount === 0);
+      badge.classList.toggle("hidden", dirtyCount === 0 || state.syncing);
     }
 
     // Active WIP count pill on Tasks tab
@@ -150,7 +161,8 @@ async function init() {
     await db.setMeta("theme", next);
   });
 
-  document.getElementById("btn-sync")?.addEventListener("click", () => app.openSync());
+  document.getElementById("btn-settings")?.addEventListener("click", () => app.openSync());
+  document.getElementById("btn-sync")?.addEventListener("click", () => app.syncNow());
 
   // Global keyboard shortcuts (Dell work PC / ThinkPad)
   window.addEventListener("keydown", (e) => {
@@ -163,7 +175,7 @@ async function init() {
       notesView.openNewNoteFlow();
     } else if (e.altKey && e.key.toLowerCase() === "s") {
       e.preventDefault();
-      app.openSync();
+      app.syncNow();
     }
   });
 
