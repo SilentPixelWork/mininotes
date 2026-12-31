@@ -151,8 +151,25 @@ button {
 .app-shell {
   display: flex;
   flex-direction: column;
-  height: 100dvh;
+  /* Pinned to the four edges instead of a height in dvh: iOS before 15.4 ignores dvh, and the
+     bottom tabs then slide down with the content. (No `inset` either: iOS 14.5+.) */
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   overflow: hidden;
+}
+
+/* iPhone, installed on the home screen with the old see-through status bar: iOS measures the page
+   too short there, only 100vh is the whole screen. */
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) {
+    .app-shell {
+      bottom: auto;
+      height: 100vh;
+    }
+  }
 }
 
 .topbar {
@@ -710,14 +727,20 @@ button {
 .habit-check::before {
   content: "";
   position: absolute;
-  inset: -9px;
+  top: -9px;
+  right: -9px;
+  bottom: -9px;
+  left: -9px;
 }
 
 .md-check:checked::after,
 .habit-check.checked::after {
   content: "";
   position: absolute;
-  inset: 3px;
+  top: 3px;
+  right: 3px;
+  bottom: 3px;
+  left: 3px;
   background: var(--fg-strong);
 }
 
@@ -1172,7 +1195,10 @@ button {
 
 .modal-backdrop {
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   background: var(--scrim);
   display: flex;
   align-items: center;
@@ -1184,6 +1210,7 @@ button {
 .modal-card {
   width: 100%;
   max-width: 520px;
+  max-height: 88vh;
   max-height: 88dvh;
   background: var(--bg);
   border: 1px solid var(--frame);

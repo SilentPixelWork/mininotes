@@ -31,7 +31,7 @@ function pushBackHandler(key, onBack) {
 }
 
 function popBackHandler(key) {
-  const idx = backStack.findLastIndex((x) => x.key === key);
+  const idx = backStack.map((x) => x.key).lastIndexOf(key); // findLastIndex needs iOS 15.4
   if (idx === -1) return;
   backStack.splice(idx, 1);
   suppressPopCount++;
