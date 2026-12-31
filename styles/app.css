@@ -158,21 +158,28 @@ button {
   right: 0;
   bottom: 0;
   left: 0;
+  padding-top: calc(44px + env(safe-area-inset-top, 0px)); /* .topbar */
   overflow: hidden;
 }
 
-/* iPhone, installed on the home screen with the old see-through status bar: iOS measures the page
-   too short there, only 100vh is the whole screen. */
-@supports (-webkit-touch-callout: none) {
-  @media (display-mode: standalone) {
-    .app-shell {
-      bottom: auto;
-      height: 100vh;
-    }
+/* iOS 26 home-screen app with a see-through status bar: the page is cut short by the status bar's
+   height unless the document itself is as tall as the screen (WebKit 301108). A taller .app-shell
+   doesn't help, fixed content isn't painted past the cut. min() keeps every other case at 100%. */
+@media (display-mode: standalone) {
+  html {
+    min-height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px)));
   }
 }
 
+/* Fixed, full width and opaque: iOS 26 then paints the status bar in this colour instead of
+   blurring the top of the page (github.com/rexdotsh/ios-pwa-top-blur). */
 .topbar {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 10;
+  background-color: var(--bg);
   height: calc(44px + env(safe-area-inset-top, 0px));
   padding: env(safe-area-inset-top, 0px) 12px 0;
   display: flex;
