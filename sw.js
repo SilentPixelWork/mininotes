@@ -1,9 +1,11 @@
-const CACHE_NAME = "mininotes-v7";
+const CACHE_NAME = "mininotes-v8";
 const ASSETS = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
   "./styles/app.css",
+  "./fonts/terminess-regular.woff2",
+  "./fonts/terminess-bold.woff2",
   "./icons/icon.svg",
   "./icons/icon-192.png",
   "./icons/icon-512.png",

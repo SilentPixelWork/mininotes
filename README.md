@@ -1,6 +1,6 @@
 # mininotes
 
-Minimalist, zero-dependency, local-first PWA companion for your `notes_hub` repository (`zettel.nvim` + `td` + `tdm` + `habits`), styled with your flat dark/light palettes and an Apple Notes reading & editing experience.
+Minimalist, zero-dependency, local-first PWA companion for your `notes_hub` repository (`zettel.nvim` + `td` + `tdm` + `habits`), in a flat retro look: square, text-only, 1px lines, one bitmap-style font (Terminess, SIL OFL, bundled in `fonts/`), and the greys of the desktop flat theme.
 
 ## Features
 - **100% Local-First (IndexedDB):** Every new note, edit, inbox capture, task clock, micro task, and habit tick stays strictly on your device until you explicitly click **Sync**.
@@ -26,7 +26,7 @@ Open `http://localhost:8080` in your browser. You can either connect your GitHub
 ## Install on Nothing Phone 3 (No Cables)
 1. Open `https://<your-username>.github.io/mininotes/` in Chrome (or Brave) on your Nothing Phone 3.
 2. Tap **⋮ → Add to Home screen → Install**.
-3. Open **mininotes** from your home screen and tap **Sync**. The first time, it asks once for (later taps sync instantly; change these under ⚙ Settings):
+3. Open **mininotes** from your home screen and tap **Sync**. The first time, it asks once for (later taps sync instantly; change these under settings):
    - Your GitHub username
    - Repo: `notes_hub`
    - Branch: `main`
@@ -35,7 +35,7 @@ Open `http://localhost:8080` in your browser. You can either connect your GitHub
 ## Shortcuts (Dell Work PC / ThinkPad)
 - `Alt + N` — New Zettel note
 - `Alt + C` — Quick capture to `0-inbox.md`
-- `Alt + S` — Sync now (the ⚙ gear opens Settings: GitHub connection & token, local import)
+- `Alt + S` — Sync now (`settings` in the top bar: GitHub connection & token, local import)
 
 ## Tests
 The parsers and the sync engine are covered by `node:test` (no dependencies). Sync is tested end to end against an in-memory GitHub:

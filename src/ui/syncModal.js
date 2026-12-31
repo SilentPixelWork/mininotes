@@ -15,7 +15,7 @@ function promptConflictModal({ path, localContent, remoteContent, localDeleted, 
     };
 
     openModal({
-      title: `Sync Conflict · ${path}`,
+      title: "Sync Conflict",
       onClose: () => finish("abort"),
       renderBody(body, close, { foot }) {
         const lLbl = document.createElement("div");
@@ -32,7 +32,9 @@ function promptConflictModal({ path, localContent, remoteContent, localDeleted, 
         remBox.className = "diff-box";
         remBox.textContent = remoteDeleted ? "(Deleted on GitHub)" : remoteContent || "";
 
-        body.append(lLbl, locBox, rLbl, remBox);
+        const file = document.createElement("strong");
+        file.textContent = path;
+        body.append(file, lLbl, locBox, rLbl, remBox);
 
         const keepLocal = document.createElement("button");
         keepLocal.className = "btn btn-sm btn-primary";
@@ -133,9 +135,7 @@ export async function openSettingsModal(app, { notice = "", afterConnect = null 
     renderBody(body, close) {
       if (notice) {
         const n = document.createElement("div");
-        n.style.fontSize = "13px";
         n.style.padding = "10px 12px";
-        n.style.borderRadius = "10px";
         n.style.background = "var(--bg)";
         n.style.border = "1px solid var(--border-subtle)";
         n.textContent = notice;
@@ -144,13 +144,12 @@ export async function openSettingsModal(app, { notice = "", afterConnect = null 
 
       // ---- 1. GitHub connection ----
       const status = document.createElement("div");
-      status.style.fontSize = "12px";
       status.style.color = "var(--muted)";
       const connected = cfg.owner && cfg.repo && cfg.token;
       const lastStr = cfg.lastSyncedAt ? new Date(cfg.lastSyncedAt).toLocaleString() : "never";
       status.textContent = connected
         ? `Connected to ${cfg.owner}/${cfg.repo} (${cfg.branch}) · last sync ${lastStr}`
-        : "Not connected yet";
+        : "not connected yet";
 
       const mkInput = (placeholder, value, type = "text") => {
         const el = document.createElement("input");
@@ -238,8 +237,6 @@ export async function openSettingsModal(app, { notice = "", afterConnect = null 
         list.style.overflowY = "auto";
         for (const f of dirty) {
           const row = document.createElement("div");
-          row.style.fontSize = "12px";
-          row.style.fontFamily = "var(--font-mono)";
           row.style.display = "flex";
           row.style.justifyContent = "space-between";
           const kind = f.deleted ? "deleted" : !f.baseSha ? "new" : "modified";

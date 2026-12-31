@@ -120,7 +120,6 @@ export function createTasksView(app) {
           tagChips.innerHTML = "";
           if (!projTags.length) {
             const note = document.createElement("span");
-            note.style.fontSize = "12px";
             note.style.color = "var(--muted)";
             note.textContent = "No tags in this project yet — type new ones below";
             tagChips.append(note);
@@ -300,7 +299,7 @@ export function createTasksView(app) {
     summary.innerHTML = `<span style="color:var(--muted);">Today</span><span class="today-clock" data-today-wall="1">${dur(todayWall)}</span><span style="color:var(--muted);">· ${doneToday} done</span>`;
     for (const [tg, mins] of Object.entries(byTagToday).sort((a, b) => b[1] - a[1])) {
       const span = document.createElement("span");
-      span.style.fontSize = "12.5px";
+      span.style.textTransform = "none"; // tags keep their case
       span.innerHTML = `<span style="color:var(--c-${colors[tg] || "blue"});font-weight:600;">${escapeHtml(tg)}</span> <span style="color:var(--muted);">${dur(mins)}</span>`;
       summary.append(span);
     }
@@ -310,7 +309,7 @@ export function createTasksView(app) {
     stripActions.style.gap = "6px";
     const addBtn = document.createElement("button");
     addBtn.className = "btn btn-primary btn-sm";
-    addBtn.textContent = "＋ Task";
+    addBtn.textContent = "+ Task";
     addBtn.onclick = () => openTaskModal(tasks);
     stripActions.append(addBtn);
 
@@ -323,7 +322,7 @@ export function createTasksView(app) {
 
     const tdHead = document.createElement("div");
     tdHead.className = "panel-head";
-    tdHead.innerHTML = `<h2 class="panel-title">Tasks <span style="font-size:12px;color:var(--muted);font-weight:500;">td</span></h2>`;
+    tdHead.innerHTML = `<h2 class="panel-title">Tasks <span style="color:var(--muted);font-weight:500;">td</span></h2>`;
 
     const filters = document.createElement("div");
     filters.className = "chip-wrap";
@@ -355,7 +354,7 @@ export function createTasksView(app) {
         const stretchMins = stretchStart ? (Date.now() - stretchStart.getTime()) / 60000 : 0;
         const row = document.createElement("div");
         row.className = "wip-row";
-        row.innerHTML = `<div class="wip-title"><span>▶ #${wt.id}</span><span></span><span data-wip-start="${stretchStart ? stretchStart.getTime() : ""}" data-wip-since="${stretchStart ? formatHM(stretchStart) : ""}" style="font-family:var(--font-mono);font-size:12px;">${dur(stretchMins)} (since ${stretchStart ? formatHM(stretchStart) : ""})</span></div>`;
+        row.innerHTML = `<div class="wip-title"><span>▶ #${wt.id}</span><span></span><span data-wip-start="${stretchStart ? stretchStart.getTime() : ""}" data-wip-since="${stretchStart ? formatHM(stretchStart) : ""}" style="">${dur(stretchMins)} (since ${stretchStart ? formatHM(stretchStart) : ""})</span></div>`;
         row.querySelector(".wip-title span:nth-child(2)").textContent = wt.desc;
 
         const btns = document.createElement("div");
@@ -409,9 +408,8 @@ export function createTasksView(app) {
       if (!visible.length) {
         const msg = document.createElement("div");
         msg.style.color = "var(--muted)";
-        msg.style.fontSize = "13.5px";
         msg.style.padding = "14px 4px";
-        msg.textContent = stateFilter === "pending" ? "No pending tasks — tap ＋ Task to add one." : `No ${stateFilter} tasks.`;
+        msg.textContent = stateFilter === "pending" ? "no pending tasks: tap + task to add one." : `no ${stateFilter} tasks.`;
         tdPanel.append(msg);
       }
 
@@ -436,7 +434,7 @@ export function createTasksView(app) {
 
         const desc = document.createElement("div");
         desc.className = "task-desc";
-        desc.innerHTML = `<span style="color:var(--muted);font-family:var(--font-mono);font-size:12px;margin-right:6px;">#${t.id}</span><span></span>`;
+        desc.innerHTML = `<span style="color:var(--muted);margin-right:6px;">#${t.id}</span><span></span>`;
         desc.lastElementChild.textContent = t.desc;
 
         const meta = document.createElement("div");
@@ -456,7 +454,6 @@ export function createTasksView(app) {
         const spent = workedMinutes(t);
         if (spent > 0 || isWip || t.estimate) {
           const tm = document.createElement("span");
-          tm.style.fontFamily = "var(--font-mono)";
           tm.style.color = isWip ? "var(--c-green)" : t.estimate && spent > t.estimate ? "var(--c-red)" : "var(--muted)";
           tm.textContent = `${dur(spent)}${t.estimate ? ` / ${dur(t.estimate)}` : ""}`;
           if (isWip) tm.dataset.taskTimerId = String(t.id);
@@ -471,7 +468,7 @@ export function createTasksView(app) {
           sBtn.className = "icon-btn";
           sBtn.title = "Start clock";
           sBtn.style.color = "var(--c-green)";
-          sBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>`;
+          sBtn.textContent = "start";
           sBtn.onclick = () =>
             mutateTodo(({ tasks: list }) => {
               const x = list.find((item) => item.id === t.id);
@@ -483,7 +480,7 @@ export function createTasksView(app) {
           pBtn.className = "icon-btn";
           pBtn.title = "Pause clock";
           pBtn.style.color = "var(--accent)";
-          pBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>`;
+          pBtn.textContent = "pause";
           pBtn.onclick = () =>
             mutateTodo(({ tasks: list }) => {
               const x = list.find((item) => item.id === t.id);
@@ -496,7 +493,7 @@ export function createTasksView(app) {
           const dBtn = document.createElement("button");
           dBtn.className = "icon-btn";
           dBtn.title = "Mark done";
-          dBtn.innerHTML = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
+          dBtn.textContent = "done";
           dBtn.onclick = () =>
             mutateTodo(({ tasks: list }) => {
               const x = list.find((item) => item.id === t.id);
@@ -581,7 +578,7 @@ export function createTasksView(app) {
     const tdmHead = document.createElement("div");
     tdmHead.className = "panel-head";
     const openMicroCount = micros.filter((m) => !m.done).length;
-    tdmHead.innerHTML = `<h2 class="panel-title">Micro Tasks <span style="font-size:12px;color:var(--muted);font-weight:500;">tdm · ${openMicroCount}</span></h2>`;
+    tdmHead.innerHTML = `<h2 class="panel-title">Micro Tasks <span style="color:var(--muted);font-weight:500;">tdm · ${openMicroCount}</span></h2>`;
 
     const tdmTabs = document.createElement("div");
     tdmTabs.style.display = "flex";
@@ -653,9 +650,8 @@ export function createTasksView(app) {
     if (!shownMicros.length) {
       const emptyM = document.createElement("div");
       emptyM.style.color = "var(--muted)";
-      emptyM.style.fontSize = "13px";
       emptyM.style.padding = "8px 2px";
-      emptyM.textContent = micros.length ? "All micro tasks done." : "No micro tasks yet.";
+      emptyM.textContent = micros.length ? "all micro tasks done." : "no micro tasks yet.";
       tdmPanel.append(emptyM);
     }
 
@@ -676,9 +672,7 @@ export function createTasksView(app) {
       txt.textContent = m.text;
 
       const rightBox = document.createElement("div");
-      rightBox.style.display = "flex";
-      rightBox.style.alignItems = "center";
-      rightBox.style.gap = "4px";
+      rightBox.className = "micro-side";
 
       const linkBtn = document.createElement("button");
       linkBtn.className = "micro-link-badge";
@@ -695,8 +689,7 @@ export function createTasksView(app) {
 
       const rmBtn = document.createElement("button");
       rmBtn.className = "icon-btn danger";
-      rmBtn.style.width = "24px";
-      rmBtn.style.height = "24px";
+      rmBtn.setAttribute("aria-label", "Remove micro task");
       rmBtn.textContent = "×";
       rmBtn.onclick = () => mutateMicro((c) => removeMicroTask(c, m.id));
 
@@ -739,8 +732,9 @@ export function createTasksView(app) {
     ).length;
 
     const summary = document.createElement("div");
-    summary.style.fontSize = "13.5px";
-    summary.innerHTML = `<strong>${label}</strong> · <span style="color:var(--c-green);font-family:var(--font-mono);font-weight:700;">${dur(totalWall)}</span> clocked · <span style="color:var(--muted);">${doneCount} done</span>`;
+    summary.style.margin = "8px 0";
+    summary.style.textTransform = "lowercase";
+    summary.innerHTML = `<strong>${label}</strong> · <span style="color:var(--c-green);font-weight:700;">${dur(totalWall)}</span> clocked · <span style="color:var(--muted);">${doneCount} done</span>`;
     panel.append(summary);
 
     // Breakdown by tag
@@ -758,8 +752,7 @@ export function createTasksView(app) {
     if (!rows.length) {
       const none = document.createElement("div");
       none.style.color = "var(--muted)";
-      none.style.fontSize = "13px";
-      none.textContent = "Nothing clocked in this period.";
+      none.textContent = "nothing clocked in this period.";
       panel.append(none);
       return;
     }
@@ -768,7 +761,7 @@ export function createTasksView(app) {
       const r = document.createElement("div");
       r.className = "bar-row";
       const pct = Math.max(4, Math.round((mins / top) * 100));
-      r.innerHTML = `<span style="color:var(--c-${colors[name] || "blue"});font-weight:600;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(name)}</span><span style="font-family:var(--font-mono);text-align:right;color:var(--muted);">${dur(mins)}</span><div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:var(--c-${colors[name] || "accent"});"></div></div>`;
+      r.innerHTML = `<span style="color:var(--c-${colors[name] || "blue"});font-weight:600;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(name)}</span><span style="text-align:right;color:var(--muted);">${dur(mins)}</span><div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:var(--c-${colors[name] || "accent"});"></div></div>`;
       panel.append(r);
     }
   }

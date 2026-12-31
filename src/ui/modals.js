@@ -68,7 +68,7 @@ export function openModal({ title, renderBody, renderFooter, onClose }) {
   const closeBtn = document.createElement("button");
   closeBtn.className = "icon-btn";
   closeBtn.setAttribute("aria-label", "Close");
-  closeBtn.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
+  closeBtn.textContent = "close";
   head.append(h3, closeBtn);
 
   const body = document.createElement("div");
@@ -203,7 +203,6 @@ export function openNewZettelModal(notes, onCreate) {
           customRow.append(customBtn);
 
           const errLine = document.createElement("div");
-          errLine.style.fontSize = "12px";
           errLine.style.color = "var(--c-red)";
 
           const list = document.createElement("div");
@@ -218,7 +217,7 @@ export function openNewZettelModal(notes, onCreate) {
             if (!q || topId.startsWith(q)) {
               const topBtn = document.createElement("button");
               topBtn.className = "picker-opt active";
-              topBtn.innerHTML = `<span class="zettel-id">${topId}</span><span>＋ new top-level note</span>`;
+              topBtn.innerHTML = `<span class="zettel-id">${topId}</span><span>+ new top-level note</span>`;
               topBtn.onclick = () => {
                 chosenId = topId;
                 step = 2;
@@ -383,8 +382,6 @@ export function openNewZettelModal(notes, onCreate) {
         titleInput.setAttribute("dir", "auto");
 
         const preview = document.createElement("div");
-        preview.style.fontSize = "12px";
-        preview.style.fontFamily = "var(--font-mono)";
         preview.style.color = "var(--muted)";
         const updatePreview = () => {
           const t = titleInput.value.trim() || "<title>";

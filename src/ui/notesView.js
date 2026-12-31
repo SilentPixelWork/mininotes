@@ -115,8 +115,8 @@ export function createNotesView(app) {
         const drawMode = () => {
           modeToggle.innerHTML = "";
           for (const [m, lbl] of [
-            ["any", "Match Any"],
-            ["all", "Match All"],
+            ["any", "match any"],
+            ["all", "match all"],
           ]) {
             const b = document.createElement("button");
             b.type = "button";
@@ -217,9 +217,8 @@ export function createNotesView(app) {
 
     const searchBox = document.createElement("div");
     searchBox.className = "search-box";
-    searchBox.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`;
     const searchInput = document.createElement("input");
-    searchInput.placeholder = "Search ID, title, or text…";
+    searchInput.placeholder = "search";
     searchInput.value = searchQuery;
     searchInput.addEventListener("input", () => {
       searchQuery = searchInput.value;
@@ -230,7 +229,7 @@ export function createNotesView(app) {
     const tagFilterBtn = document.createElement("button");
     tagFilterBtn.className = `tag-filter-trigger ${selectedTags.size ? "active" : ""}`;
     tagFilterBtn.title = "Filter notes by one or multiple tags";
-    tagFilterBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg><span>${selectedTags.size ? `Tags (${selectedTags.size})` : "Tags"}</span>`;
+    tagFilterBtn.textContent = selectedTags.size ? `Tags (${selectedTags.size})` : "Tags";
     tagFilterBtn.onclick = () => openTagFilterModal(allNotes);
 
     searchRow.append(searchBox, tagFilterBtn);
@@ -315,7 +314,7 @@ export function createNotesView(app) {
         const item = document.createElement("button");
         item.className = `note-item ${n.path === selectedPath ? "selected" : ""}`;
         if (sortMode === "zettel" && !searchQuery && !selectedTags.size && n.depth > 1) {
-          item.style.paddingLeft = `${12 + Math.min(n.depth - 1, 4) * 14}px`;
+          item.style.paddingLeft = `${12 + Math.min(n.depth - 1, 4) * 16}px`;
         }
 
         const top = document.createElement("div");
@@ -339,14 +338,6 @@ export function createNotesView(app) {
         }
 
         item.append(top);
-
-        if (n.snippet) {
-          const snip = document.createElement("div");
-          snip.className = "note-item-snippet";
-          snip.setAttribute("dir", "auto");
-          snip.textContent = n.snippet;
-          item.append(snip);
-        }
 
         const foot = document.createElement("div");
         foot.className = "note-item-foot";
@@ -379,13 +370,13 @@ export function createNotesView(app) {
     if (!active) {
       const empty = document.createElement("div");
       empty.className = "empty-state";
-      empty.innerHTML = `<h3>Your Zettelkasten, Apple Notes calm</h3><p style="max-width:360px;margin:0;">Select a note on the left, create a new folgezettel note, or open Sync to pull your <code>notes_hub</code> repository.</p>`;
+      empty.innerHTML = `<h3>No note open</h3><p style="max-width:360px;margin:0;">Select a note on the left, create a new folgezettel note, or open Sync to pull your <code>notes_hub</code> repository.</p>`;
       const row = document.createElement("div");
       row.style.display = "flex";
       row.style.gap = "8px";
       const b1 = document.createElement("button");
       b1.className = "btn btn-primary";
-      b1.textContent = "＋ New Note";
+      b1.textContent = "+ New Note";
       b1.onclick = openNewNoteFlow;
       const b2 = document.createElement("button");
       b2.className = "btn";
@@ -416,10 +407,8 @@ export function createNotesView(app) {
       left.append(idPill);
     }
     const fileLabel = document.createElement("span");
-    fileLabel.style.fontSize = "12px";
     fileLabel.style.color = "var(--muted)";
-    fileLabel.style.fontFamily = "var(--font-mono)";
-    fileLabel.textContent = note.dirty ? "Edited locally · unsynced" : "Synced";
+    fileLabel.textContent = note.dirty ? "unsynced" : "synced";
     left.append(fileLabel);
 
     const right = document.createElement("div");
@@ -449,7 +438,7 @@ export function createNotesView(app) {
     const delBtn = document.createElement("button");
     delBtn.className = "icon-btn danger";
     delBtn.title = "Delete note locally";
-    delBtn.innerHTML = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`;
+    delBtn.textContent = "delete";
     delBtn.onclick = () => {
       openModal({
         title: "Delete Note Locally?",
@@ -490,13 +479,13 @@ export function createNotesView(app) {
     const sheet = document.createElement("article");
     sheet.className = "note-sheet";
 
-    // Subtle Apple Notes top timestamp bar
+    // Timestamps
     const metaBar = document.createElement("div");
     metaBar.className = "note-meta-bar";
     const metaParts = [];
     if (note.created) metaParts.push(`Created ${note.created}`);
     if (note.modified) metaParts.push(`Modified ${note.modified}`);
-    metaBar.textContent = metaParts.join("  ·  ") || note.path;
+    metaBar.textContent = metaParts.join("\n") || note.path;
     sheet.append(metaBar);
 
     const scheduleSave = (newContent) => {
@@ -505,7 +494,7 @@ export function createNotesView(app) {
       saveTimer = setTimeout(async () => {
         await flushPendingSave();
         const latest = app.state.files.find((f) => f.path === note.path);
-        fileLabel.textContent = latest && latest.dirty ? "Edited locally · unsynced" : "Synced";
+        fileLabel.textContent = latest && latest.dirty ? "unsynced" : "synced";
       }, 220);
     };
 
@@ -529,7 +518,7 @@ export function createNotesView(app) {
         return rec ? parseNoteFile(rec) : note;
       };
 
-      // Editable Title (Apple Notes style)
+      // Editable title
       const titleInput = document.createElement("input");
       titleInput.className = "note-title-input";
       titleInput.value = note.title;
@@ -653,7 +642,7 @@ export function createNotesView(app) {
     const div = document.createElement("div");
     div.className = "note-rendered";
     const html = renderMarkdown(note.body, allNotes, { skipFirstH1: true });
-    div.innerHTML = html || `<p style="color:var(--muted);">Empty note — tap Edit or double-tap here to start writing…</p>`;
+    div.innerHTML = html || `<p style="color:var(--muted);">empty note: tap edit or double-tap here to start writing</p>`;
 
     // Interactive checkboxes toggle directly in source!
     div.addEventListener("change", async (e) => {
@@ -738,8 +727,8 @@ export function createNotesView(app) {
       { label: "H3", fn: () => insertLinePrefix("### ") },
       { label: "B", fn: () => insertWrap("**", "**") },
       { label: "I", fn: () => insertWrap("*", "*") },
-      { label: "☑", fn: () => insertLinePrefix("- [ ] ") },
-      { label: "• List", fn: () => insertLinePrefix("- ") },
+      { label: "[ ]", fn: () => insertLinePrefix("- [ ] ") },
+      { label: "list", fn: () => insertLinePrefix("- ") },
       {
         label: "[[Link]]",
         fn: () =>

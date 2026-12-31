@@ -128,7 +128,7 @@ export function createHabitsView(app) {
     };
     const addBtn = document.createElement("button");
     addBtn.className = "btn btn-primary btn-sm";
-    addBtn.textContent = "＋ Habit";
+    addBtn.textContent = "+ Habit";
     addBtn.onclick = openAddHabitModal;
     headRight.append(toggleStopped, addBtn);
     head.append(headRight);
@@ -138,7 +138,7 @@ export function createHabitsView(app) {
       const empty = document.createElement("div");
       empty.className = "panel";
       empty.style.color = "var(--muted)";
-      empty.textContent = "No habits yet — tap ＋ Habit to start tracking.";
+      empty.textContent = "no habits yet: tap + habit to start tracking.";
       wrap.append(empty);
     }
 
@@ -160,10 +160,10 @@ export function createHabitsView(app) {
       checkBtn.className = `habit-check ${checked ? "checked" : ""}`;
       checkBtn.disabled = Boolean(h.stopped);
       checkBtn.setAttribute("aria-label", `Toggle ${h.name}`);
-      checkBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
       checkBtn.onclick = () => mutateHabits((c) => toggleHabitToday(c, h.id));
 
       const info = document.createElement("div");
+      info.className = "habit-info";
       const nameEl = document.createElement("div");
       nameEl.className = "habit-name";
       nameEl.textContent = h.name;
@@ -175,9 +175,7 @@ export function createHabitsView(app) {
       left.append(checkBtn, info);
 
       const right = document.createElement("div");
-      right.style.display = "flex";
-      right.style.alignItems = "center";
-      right.style.gap = "12px";
+      right.className = "habit-right";
 
       const strip = document.createElement("div");
       strip.className = "habit-strip";
