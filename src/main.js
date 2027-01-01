@@ -186,7 +186,7 @@ function applyTheme(theme) {
   state.theme = theme;
   document.documentElement.dataset.theme = theme;
   const meta = document.getElementById("meta-theme-color");
-  if (meta) meta.setAttribute("content", theme === "light" ? "#ececec" : "#1c1d1d");
+  if (meta) meta.setAttribute("content", theme === "light" ? "#f2ecdc" : "#1e1d1a");
 }
 
 function triggerQuickCapture() {

@@ -1,6 +1,6 @@
 # mininotes
 
-Minimalist, zero-dependency, local-first PWA companion for your `notes_hub` repository (`zettel.nvim` + `td` + `tdm` + `habits`), in a flat retro look: square, text-only, 1px lines, one bitmap-style font (Terminess, SIL OFL, bundled in `fonts/`), and the greys of the desktop flat theme.
+Minimalist, zero-dependency, local-first PWA companion for your `notes_hub` repository (`zettel.nvim` + `td` + `tdm` + `habits`), in the look of the desktop's modern bar: rounded cards and pills, soft fills, warm light and dark palettes, and one font (Inter, SIL OFL, bundled in `fonts/`).
 
 ## Features
 - **100% Local-First (IndexedDB):** Every new note, edit, inbox capture, task clock, micro task, and habit tick stays strictly on your device until you explicitly click **Sync**.

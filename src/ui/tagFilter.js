@@ -45,7 +45,7 @@ export function renderActiveTags(filter, onChange) {
     row.append(b);
   };
   for (const t of filter.tags) add(`#${t} ×`, `Remove #${t} filter`, "chip active", () => filter.tags.delete(t));
-  if (filter.tags.size > 1) add("clear", "Remove the tag filter", "chip", () => filter.tags.clear());
+  if (filter.tags.size > 1) add("Clear", "Remove the tag filter", "chip", () => filter.tags.clear());
   return row;
 }
 
@@ -61,7 +61,7 @@ export function openTagFilterModal({ counts, filter, allLabel, onApply }) {
       if (!tags.length) {
         const empty = document.createElement("div");
         empty.style.color = "var(--muted)";
-        empty.textContent = "no tags here yet.";
+        empty.textContent = "No tags here yet.";
         body.append(empty);
         return;
       }
@@ -79,11 +79,12 @@ export function openTagFilterModal({ counts, filter, allLabel, onApply }) {
 
       const modeToggle = document.createElement("div");
       modeToggle.className = "chip-wrap";
+      modeToggle.style.flexWrap = "nowrap";
       const drawMode = () => {
         modeToggle.innerHTML = "";
         for (const [m, lbl] of [
-          ["any", "match any"],
-          ["all", "match all"],
+          ["any", "Match any"],
+          ["all", "Match all"],
         ]) {
           const b = document.createElement("button");
           b.type = "button";

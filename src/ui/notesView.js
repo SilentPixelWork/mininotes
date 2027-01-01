@@ -13,6 +13,7 @@ import {
   updateFrontmatterFields,
 } from "../zettel.js";
 import { renderMarkdown, toggleCheckboxInBody } from "../markdown.js";
+import { icon, setIcon } from "./icons.js";
 import { openInsertLinkModal, openModal, openNewZettelModal, showToast } from "./modals.js";
 import {
   countTags,
@@ -117,8 +118,9 @@ export function createNotesView(app) {
 
     const searchBox = document.createElement("div");
     searchBox.className = "search-box";
+    searchBox.innerHTML = icon("search");
     const searchInput = document.createElement("input");
-    searchInput.placeholder = "search";
+    searchInput.placeholder = "Search";
     searchInput.value = searchQuery;
     searchInput.addEventListener("input", () => {
       searchQuery = searchInput.value;
@@ -283,7 +285,7 @@ export function createNotesView(app) {
     }
     const fileLabel = document.createElement("span");
     fileLabel.style.color = "var(--muted)";
-    fileLabel.textContent = note.dirty ? "unsynced" : "synced";
+    fileLabel.textContent = note.dirty ? "Unsynced" : "Synced";
     left.append(fileLabel);
 
     const right = document.createElement("div");
@@ -313,7 +315,7 @@ export function createNotesView(app) {
     const delBtn = document.createElement("button");
     delBtn.className = "icon-btn danger";
     delBtn.title = "Delete note locally";
-    delBtn.textContent = "delete";
+    setIcon(delBtn, "trash", "Delete note");
     delBtn.onclick = () => {
       openModal({
         title: "Delete Note Locally?",
@@ -369,7 +371,7 @@ export function createNotesView(app) {
       saveTimer = setTimeout(async () => {
         await flushPendingSave();
         const latest = app.state.files.find((f) => f.path === note.path);
-        fileLabel.textContent = latest && latest.dirty ? "unsynced" : "synced";
+        fileLabel.textContent = latest && latest.dirty ? "Unsynced" : "Synced";
       }, 220);
     };
 
@@ -437,7 +439,7 @@ export function createNotesView(app) {
       }
       const addTagBtn = document.createElement("button");
       addTagBtn.className = "add-tag-btn";
-      addTagBtn.textContent = "+ tag";
+      addTagBtn.textContent = "+ Tag";
       addTagBtn.onclick = () => {
         const vaultTags = allTags(allNotes).filter((t) => !note.tags.includes(t));
         openModal({
@@ -517,7 +519,7 @@ export function createNotesView(app) {
     const div = document.createElement("div");
     div.className = "note-rendered";
     const html = renderMarkdown(note.body, allNotes, { skipFirstH1: true });
-    div.innerHTML = html || `<p style="color:var(--muted);">empty note: tap edit or double-tap here to start writing</p>`;
+    div.innerHTML = html || `<p style="color:var(--muted);">Empty note. Tap Edit or double-tap here to start writing.</p>`;
 
     // Interactive checkboxes toggle directly in source!
     div.addEventListener("change", async (e) => {
@@ -602,8 +604,8 @@ export function createNotesView(app) {
       { label: "H3", fn: () => insertLinePrefix("### ") },
       { label: "B", fn: () => insertWrap("**", "**") },
       { label: "I", fn: () => insertWrap("*", "*") },
-      { label: "[ ]", fn: () => insertLinePrefix("- [ ] ") },
-      { label: "list", fn: () => insertLinePrefix("- ") },
+      { label: "☐", fn: () => insertLinePrefix("- [ ] ") },
+      { label: "List", fn: () => insertLinePrefix("- ") },
       {
         label: "[[Link]]",
         fn: () =>

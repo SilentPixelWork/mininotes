@@ -35,6 +35,7 @@ import {
 } from "../tdm.js";
 import { noteTemplate } from "../zettel.js";
 import { escapeHtml } from "../markdown.js";
+import { setIcon } from "./icons.js";
 import { openModal, showToast } from "./modals.js";
 import {
   countTags,
@@ -321,7 +322,6 @@ export function createTasksView(app) {
     summary.innerHTML = `<span style="color:var(--muted);">Today</span><span class="today-clock" data-today-wall="1">${dur(todayWall)}</span><span style="color:var(--muted);">· ${doneToday} done</span>`;
     for (const [tg, mins] of Object.entries(byTagToday).sort((a, b) => b[1] - a[1])) {
       const span = document.createElement("span");
-      span.style.textTransform = "none"; // tags keep their case
       span.innerHTML = `<span style="color:var(--c-${colors[tg] || "blue"});font-weight:600;">${escapeHtml(tg)}</span> <span style="color:var(--muted);">${dur(mins)}</span>`;
       summary.append(span);
     }
@@ -441,8 +441,8 @@ export function createTasksView(app) {
         msg.style.color = "var(--muted)";
         msg.style.padding = "14px 4px";
         msg.textContent = tagFilter.tags.size
-          ? `no ${stateFilter === "all" ? "" : stateFilter + " "}tasks with this tag.`
-          : stateFilter === "pending" ? "no pending tasks: tap + task to add one." : `no ${stateFilter} tasks.`;
+          ? `No ${stateFilter === "all" ? "" : stateFilter + " "}tasks with this tag.`
+          : stateFilter === "pending" ? "No pending tasks. Tap + Task to add one." : `No ${stateFilter === "all" ? "" : stateFilter + " "}tasks.`;
         tdPanel.append(msg);
       }
 
@@ -504,10 +504,9 @@ export function createTasksView(app) {
         actions.className = "task-actions";
         if (t.state === "QUEUED") {
           const sBtn = document.createElement("button");
-          sBtn.className = "icon-btn";
+          sBtn.className = "icon-btn go";
           sBtn.title = "Start clock";
-          sBtn.style.color = "var(--c-green)";
-          sBtn.textContent = "start";
+          setIcon(sBtn, "play", "Start clock");
           sBtn.onclick = () =>
             mutateTodo(({ tasks: list }) => {
               const x = list.find((item) => item.id === t.id);
@@ -516,10 +515,9 @@ export function createTasksView(app) {
           actions.append(sBtn);
         } else if (t.state === "WIP") {
           const pBtn = document.createElement("button");
-          pBtn.className = "icon-btn";
+          pBtn.className = "icon-btn on";
           pBtn.title = "Pause clock";
-          pBtn.style.color = "var(--accent)";
-          pBtn.textContent = "pause";
+          setIcon(pBtn, "pause", "Pause clock");
           pBtn.onclick = () =>
             mutateTodo(({ tasks: list }) => {
               const x = list.find((item) => item.id === t.id);
@@ -532,7 +530,7 @@ export function createTasksView(app) {
           const dBtn = document.createElement("button");
           dBtn.className = "icon-btn";
           dBtn.title = "Mark done";
-          dBtn.textContent = "done";
+          setIcon(dBtn, "check", "Mark done");
           dBtn.onclick = () =>
             mutateTodo(({ tasks: list }) => {
               const x = list.find((item) => item.id === t.id);
@@ -699,7 +697,7 @@ export function createTasksView(app) {
       const emptyM = document.createElement("div");
       emptyM.style.color = "var(--muted)";
       emptyM.style.padding = "8px 2px";
-      emptyM.textContent = micros.length ? "all micro tasks done." : "no micro tasks yet.";
+      emptyM.textContent = micros.length ? "All micro tasks done." : "No micro tasks yet.";
       tdmPanel.append(emptyM);
     }
 
@@ -710,7 +708,6 @@ export function createTasksView(app) {
       const cb = document.createElement("input");
       cb.type = "checkbox";
       cb.className = "md-check";
-      cb.style.marginTop = "2px";
       cb.checked = m.done;
       cb.onchange = () => mutateMicro((c) => toggleMicroTask(c, m.id));
 
@@ -724,7 +721,7 @@ export function createTasksView(app) {
 
       const linkBtn = document.createElement("button");
       linkBtn.className = "micro-link-badge";
-      linkBtn.textContent = m.task ? `#${m.task}` : "link";
+      linkBtn.textContent = m.task ? `#${m.task}` : "Link";
       linkBtn.title = m.task ? taskDescById.get(m.task) || `Task #${m.task}` : "Link to a task";
       linkBtn.onclick = () => {
         if (m.task) {
@@ -737,8 +734,7 @@ export function createTasksView(app) {
 
       const rmBtn = document.createElement("button");
       rmBtn.className = "icon-btn danger";
-      rmBtn.setAttribute("aria-label", "Remove micro task");
-      rmBtn.textContent = "×";
+      setIcon(rmBtn, "close", "Remove micro task");
       rmBtn.onclick = () => mutateMicro((c) => removeMicroTask(c, m.id));
 
       rightBox.append(linkBtn, rmBtn);
@@ -781,7 +777,6 @@ export function createTasksView(app) {
 
     const summary = document.createElement("div");
     summary.style.margin = "8px 0";
-    summary.style.textTransform = "lowercase";
     summary.innerHTML = `<strong>${label}</strong> · <span style="color:var(--c-green);font-weight:700;">${dur(totalWall)}</span> clocked · <span style="color:var(--muted);">${doneCount} done</span>`;
     panel.append(summary);
 
@@ -800,7 +795,7 @@ export function createTasksView(app) {
     if (!rows.length) {
       const none = document.createElement("div");
       none.style.color = "var(--muted)";
-      none.textContent = "nothing clocked in this period.";
+      none.textContent = "Nothing clocked in this period.";
       panel.append(none);
       return;
     }

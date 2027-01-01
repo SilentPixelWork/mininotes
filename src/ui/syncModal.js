@@ -135,9 +135,7 @@ export async function openSettingsModal(app, { notice = "", afterConnect = null 
     renderBody(body, close) {
       if (notice) {
         const n = document.createElement("div");
-        n.style.padding = "10px 12px";
-        n.style.background = "var(--bg)";
-        n.style.border = "1px solid var(--border-subtle)";
+        n.className = "notice";
         n.textContent = notice;
         body.append(n);
       }
@@ -149,7 +147,7 @@ export async function openSettingsModal(app, { notice = "", afterConnect = null 
       const lastStr = cfg.lastSyncedAt ? new Date(cfg.lastSyncedAt).toLocaleString() : "never";
       status.textContent = connected
         ? `Connected to ${cfg.owner}/${cfg.repo} (${cfg.branch}) · last sync ${lastStr}`
-        : "not connected yet";
+        : "Not connected yet";
 
       const mkInput = (placeholder, value, type = "text") => {
         const el = document.createElement("input");

@@ -12,6 +12,7 @@ import {
   segments,
   validateCustomId,
 } from "../zettel.js";
+import { setIcon } from "./icons.js";
 
 let modalBackHook = null;
 
@@ -67,8 +68,7 @@ export function openModal({ title, renderBody, renderFooter, onClose }) {
   h3.textContent = title;
   const closeBtn = document.createElement("button");
   closeBtn.className = "icon-btn";
-  closeBtn.setAttribute("aria-label", "Close");
-  closeBtn.textContent = "close";
+  setIcon(closeBtn, "close", "Close");
   head.append(h3, closeBtn);
 
   const body = document.createElement("div");
@@ -217,7 +217,7 @@ export function openNewZettelModal(notes, onCreate) {
             if (!q || topId.startsWith(q)) {
               const topBtn = document.createElement("button");
               topBtn.className = "picker-opt active";
-              topBtn.innerHTML = `<span class="zettel-id">${topId}</span><span>+ new top-level note</span>`;
+              topBtn.innerHTML = `<span class="zettel-id">${topId}</span><span>New top-level note</span>`;
               topBtn.onclick = () => {
                 chosenId = topId;
                 step = 2;

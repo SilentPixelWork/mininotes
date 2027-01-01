@@ -138,7 +138,7 @@ export function createHabitsView(app) {
       const empty = document.createElement("div");
       empty.className = "panel";
       empty.style.color = "var(--muted)";
-      empty.textContent = "no habits yet: tap + habit to start tracking.";
+      empty.textContent = "No habits yet. Tap + Habit to start tracking.";
       wrap.append(empty);
     }
 
@@ -170,7 +170,7 @@ export function createHabitsView(app) {
 
       const sub = document.createElement("div");
       sub.className = "habit-sub";
-      sub.innerHTML = `<span style="color:${run ? "var(--c-green)" : "var(--muted)"};font-weight:600;">run ${run}d</span><span>best ${best}d</span><span>since ${formatDay(h.start)}${h.stopped ? ` → ${formatDay(h.stopped)}` : ""}</span>`;
+      sub.innerHTML = `<span style="color:${run ? "var(--c-green)" : "var(--muted)"};font-weight:600;">Run ${run}d</span><span>Best ${best}d</span><span>Since ${formatDay(h.start)}${h.stopped ? ` → ${formatDay(h.stopped)}` : ""}</span>`;
       info.append(nameEl, sub);
       left.append(checkBtn, info);
 
