@@ -36,6 +36,15 @@ import {
 import { noteTemplate } from "../zettel.js";
 import { escapeHtml } from "../markdown.js";
 import { openModal, showToast } from "./modals.js";
+import {
+  countTags,
+  createTagFilter,
+  matchesTagFilter,
+  openTagFilterModal,
+  pruneTagFilter,
+  renderActiveTags,
+  tagFilterLabel,
+} from "./tagFilter.js";
 
 export function createTasksView(app) {
   let stateFilter = "pending"; // "pending" | "done" | "deleted" | "all" | "review"
@@ -43,6 +52,13 @@ export function createTasksView(app) {
   let microFilter = "todo"; // "todo" | "all"
   let microNoLink = false;
   let expandedId = null;
+  const tagFilter = createTagFilter();
+
+  const inState = (t) => {
+    if (stateFilter === "pending") return t.state === "QUEUED" || t.state === "WIP";
+    if (stateFilter === "all" || stateFilter === "review") return t.state !== "DELETED";
+    return t.state === stateFilter.toUpperCase();
+  };
 
   async function mutateTodo(mutator) {
     const file = findTodoFile(app.state.files);
@@ -66,6 +82,10 @@ export function createTasksView(app) {
     const projects = ranked(tasks, "project");
     let chosenProject = existing ? existing.project : projects[0] || "";
     const chosenTags = new Set(existing ? taskTags(existing) : []);
+    // Adding while filtered: start from that tag, so the new task shows up in the filtered list.
+    if (!existing && (tagFilter.tags.size === 1 || tagFilter.mode === "all")) {
+      for (const t of tagFilter.tags) chosenTags.add(t);
+    }
     let chosenPrio = existing ? existing.priority : "M";
 
     openModal({
@@ -95,7 +115,7 @@ export function createTasksView(app) {
         const tagInput = document.createElement("input");
         tagInput.className = "input";
         tagInput.placeholder = "e.g. game_dev, gameplay";
-        tagInput.value = existing ? existing.tag : "";
+        tagInput.value = existing ? existing.tag : Array.from(chosenTags).join(",");
 
         const syncTagInputFromSet = () => {
           tagInput.value = Array.from(chosenTags).join(",");
@@ -270,6 +290,8 @@ export function createTasksView(app) {
 
     const { tasks, micros } = parseMicroTasks(todoFile.content);
     const colors = tagColorMap(tasks);
+    pruneTagFilter(tagFilter, tasks.flatMap(taskTags));
+    const tagged = tasks.filter((t) => matchesTagFilter(taskTags(t), tagFilter));
     const wipTasks = tasks.filter((t) => t.state === "WIP");
     const activeWip = runningTask(tasks);
 
@@ -311,10 +333,25 @@ export function createTasksView(app) {
     addBtn.className = "btn btn-primary btn-sm";
     addBtn.textContent = "+ Task";
     addBtn.onclick = () => openTaskModal(tasks);
-    stripActions.append(addBtn);
+    const tagBtn = document.createElement("button");
+    tagBtn.className = `chip ${tagFilter.tags.size ? "active" : ""}`;
+    tagBtn.title = "Only show tasks with some tags";
+    tagBtn.textContent = tagFilterLabel(tagFilter);
+    tagBtn.onclick = () => {
+      const counts = countTags(tasks.filter(inState).map(taskTags));
+      for (const t of tagFilter.tags) if (!counts.has(t)) counts.set(t, 0);
+      openTagFilterModal({ counts, filter: tagFilter, allLabel: "Show All Tasks", onApply: () => app.render() });
+    };
+    stripActions.append(tagBtn, addBtn);
 
     strip.append(summary, stripActions);
     grid.append(strip);
+
+    const activeTags = renderActiveTags(tagFilter, () => app.render());
+    if (activeTags) {
+      activeTags.classList.add("task-filter-row");
+      grid.append(activeTags);
+    }
 
     // ---- LEFT PANEL: TD TASKS ----
     const tdPanel = document.createElement("section");
@@ -395,21 +432,17 @@ export function createTasksView(app) {
     }
 
     if (stateFilter === "review") {
-      renderReviewSection(tdPanel, tasks, colors);
+      renderReviewSection(tdPanel, tagged, colors);
     } else {
-      const visible = sortTasks(
-        tasks.filter((t) => {
-          if (stateFilter === "pending") return t.state === "QUEUED" || t.state === "WIP";
-          if (stateFilter === "all") return t.state !== "DELETED";
-          return t.state === stateFilter.toUpperCase();
-        })
-      );
+      const visible = sortTasks(tagged.filter(inState));
 
       if (!visible.length) {
         const msg = document.createElement("div");
         msg.style.color = "var(--muted)";
         msg.style.padding = "14px 4px";
-        msg.textContent = stateFilter === "pending" ? "no pending tasks: tap + task to add one." : `no ${stateFilter} tasks.`;
+        msg.textContent = tagFilter.tags.size
+          ? `no ${stateFilter === "all" ? "" : stateFilter + " "}tasks with this tag.`
+          : stateFilter === "pending" ? "no pending tasks: tap + task to add one." : `no ${stateFilter} tasks.`;
         tdPanel.append(msg);
       }
 
@@ -440,7 +473,13 @@ export function createTasksView(app) {
         const meta = document.createElement("div");
         meta.className = "task-meta";
         for (const tg of taskTags(t)) {
-          const ts = document.createElement("span");
+          const ts = document.createElement("button");
+          ts.title = `Only show #${tg}`;
+          ts.onclick = (e) => {
+            e.stopPropagation(); // the row itself opens the details
+            tagFilter.tags = new Set([tg]);
+            app.render();
+          };
           ts.style.color = `var(--c-${colors[tg] || "blue"})`;
           ts.style.fontWeight = "600";
           ts.textContent = `#${tg}`;
@@ -644,10 +683,19 @@ export function createTasksView(app) {
       tdmPanel.append(linkToggle);
     }
 
-    const shownMicros = micros.filter((m) => microFilter === "all" || !m.done);
+    // With a tag filter on, only steps of the matching tasks.
+    const taggedIds = new Set(tagged.map((t) => t.id));
+    const inMicroFilter = micros.filter((m) => microFilter === "all" || !m.done);
+    const shownMicros = tagFilter.tags.size ? inMicroFilter.filter((m) => taggedIds.has(m.task)) : inMicroFilter;
+    const hiddenMicros = inMicroFilter.length - shownMicros.length;
     const taskDescById = new Map(tasks.map((t) => [t.id, t.desc]));
 
-    if (!shownMicros.length) {
+    if (hiddenMicros) {
+      const note = document.createElement("div");
+      note.style.color = "var(--muted)";
+      note.textContent = `${hiddenMicros} hidden by the tag filter`;
+      tdmPanel.append(note);
+    } else if (!shownMicros.length) {
       const emptyM = document.createElement("div");
       emptyM.style.color = "var(--muted)";
       emptyM.style.padding = "8px 2px";

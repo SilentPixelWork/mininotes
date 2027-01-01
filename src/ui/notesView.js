@@ -14,12 +14,20 @@ import {
 } from "../zettel.js";
 import { renderMarkdown, toggleCheckboxInBody } from "../markdown.js";
 import { openInsertLinkModal, openModal, openNewZettelModal, showToast } from "./modals.js";
+import {
+  countTags,
+  createTagFilter,
+  matchesTagFilter,
+  openTagFilterModal,
+  pruneTagFilter,
+  renderActiveTags,
+  tagFilterLabel,
+} from "./tagFilter.js";
 
 export function createNotesView(app) {
   let selectedPath = null;
   let searchQuery = "";
-  let selectedTags = new Set();
-  let tagMatchMode = "any"; // "any" (OR) | "all" (AND)
+  const tagFilter = createTagFilter();
   let sortMode = "zettel"; // "zettel" | "recent"
   let editMode = false;
   let rawMode = false;
@@ -79,117 +87,9 @@ export function createNotesView(app) {
     });
   }
 
-  function openTagFilterModal(allNotes) {
-    const tags = allTags(allNotes);
-    const counts = new Map();
-    for (const n of allNotes) {
-      for (const t of n.tags) counts.set(t, (counts.get(t) || 0) + 1);
-    }
-    const draft = new Set(selectedTags);
-    let draftMode = tagMatchMode;
-
-    openModal({
-      title: "Filter by Tags",
-      renderBody(body, close, { foot }) {
-        if (!tags.length) {
-          const empty = document.createElement("div");
-          empty.style.color = "var(--muted)";
-          empty.textContent = "No tags found in your notes yet.";
-          body.append(empty);
-          return;
-        }
-
-        const modeRow = document.createElement("div");
-        modeRow.style.display = "flex";
-        modeRow.style.alignItems = "center";
-        modeRow.style.justifyContent = "space-between";
-        modeRow.style.gap = "8px";
-
-        const hint = document.createElement("span");
-        hint.className = "field-label";
-        hint.style.margin = "0";
-        hint.textContent = "Select one or multiple tags:";
-
-        const modeToggle = document.createElement("div");
-        modeToggle.className = "chip-wrap";
-        const drawMode = () => {
-          modeToggle.innerHTML = "";
-          for (const [m, lbl] of [
-            ["any", "match any"],
-            ["all", "match all"],
-          ]) {
-            const b = document.createElement("button");
-            b.type = "button";
-            b.className = `chip ${draftMode === m ? "active" : ""}`;
-            b.textContent = lbl;
-            b.onclick = () => {
-              draftMode = m;
-              drawMode();
-            };
-            modeToggle.append(b);
-          }
-        };
-        drawMode();
-        modeRow.append(hint, modeToggle);
-
-        const list = document.createElement("div");
-        list.className = "tag-filter-grid";
-
-        const drawTags = () => {
-          list.innerHTML = "";
-          for (const t of tags) {
-            const active = draft.has(t);
-            const btn = document.createElement("button");
-            btn.type = "button";
-            btn.className = `tag-filter-item ${active ? "active" : ""}`;
-            btn.innerHTML = `<span class="tag-check-box">${active ? "✓" : ""}</span><span class="tag-filter-name"></span><span class="tag-filter-count">${counts.get(t) || 0}</span>`;
-            btn.querySelector(".tag-filter-name").textContent = `#${t}`;
-            btn.onclick = () => {
-              if (draft.has(t)) draft.delete(t);
-              else draft.add(t);
-              drawTags();
-              updateApplyLabel();
-            };
-            list.append(btn);
-          }
-        };
-
-        const clearBtn = document.createElement("button");
-        clearBtn.className = "btn";
-        clearBtn.textContent = "Clear";
-        clearBtn.onclick = () => {
-          draft.clear();
-          drawTags();
-          updateApplyLabel();
-        };
-
-        const applyBtn = document.createElement("button");
-        applyBtn.className = "btn btn-primary";
-        const updateApplyLabel = () => {
-          applyBtn.textContent = draft.size ? `Apply (${draft.size})` : "Show All Notes";
-        };
-        applyBtn.onclick = () => {
-          selectedTags = new Set(draft);
-          tagMatchMode = draftMode;
-          close();
-          app.render();
-        };
-
-        drawTags();
-        updateApplyLabel();
-        body.append(modeRow, list);
-        foot.append(clearBtn, applyBtn);
-      },
-      renderFooter() {},
-    });
-  }
-
   function render(container) {
     const allNotes = getNotes();
-    const validTags = new Set(allTags(allNotes));
-    for (const t of Array.from(selectedTags)) {
-      if (!validTags.has(t)) selectedTags.delete(t);
-    }
+    pruneTagFilter(tagFilter, allTags(allNotes));
 
     if (selectedPath && !allNotes.some((n) => n.path === selectedPath)) {
       selectedPath = null;
@@ -227,41 +127,22 @@ export function createNotesView(app) {
     searchBox.append(searchInput);
 
     const tagFilterBtn = document.createElement("button");
-    tagFilterBtn.className = `tag-filter-trigger ${selectedTags.size ? "active" : ""}`;
+    tagFilterBtn.className = `tag-filter-trigger ${tagFilter.tags.size ? "active" : ""}`;
     tagFilterBtn.title = "Filter notes by one or multiple tags";
-    tagFilterBtn.textContent = selectedTags.size ? `Tags (${selectedTags.size})` : "Tags";
-    tagFilterBtn.onclick = () => openTagFilterModal(allNotes);
+    tagFilterBtn.textContent = tagFilterLabel(tagFilter);
+    tagFilterBtn.onclick = () =>
+      openTagFilterModal({
+        counts: countTags(allNotes.map((n) => n.tags)),
+        filter: tagFilter,
+        allLabel: "Show All Notes",
+        onApply: () => app.render(),
+      });
 
     searchRow.append(searchBox, tagFilterBtn);
     head.append(searchRow);
 
-    // Show selected tags cleanly (wrapped, no horizontal scroll) only when a filter is active
-    if (selectedTags.size) {
-      const activeRow = document.createElement("div");
-      activeRow.className = "chip-wrap";
-      for (const t of selectedTags) {
-        const pill = document.createElement("button");
-        pill.className = "chip active";
-        pill.textContent = `#${t} ×`;
-        pill.title = `Remove #${t} filter`;
-        pill.onclick = () => {
-          selectedTags.delete(t);
-          app.render();
-        };
-        activeRow.append(pill);
-      }
-      if (selectedTags.size > 1) {
-        const clr = document.createElement("button");
-        clr.className = "chip";
-        clr.textContent = "Clear";
-        clr.onclick = () => {
-          selectedTags.clear();
-          app.render();
-        };
-        activeRow.append(clr);
-      }
-      head.append(activeRow);
-    }
+    const activeTags = renderActiveTags(tagFilter, () => app.render());
+    if (activeTags) head.append(activeTags);
 
     const metaRow = document.createElement("div");
     metaRow.className = "sidebar-meta";
@@ -282,16 +163,10 @@ export function createNotesView(app) {
 
     const drawList = () => {
       listEl.innerHTML = "";
-      let visible = allNotes;
-      if (selectedTags.size) {
-        const wanted = Array.from(selectedTags);
-        visible = visible.filter((n) =>
-          tagMatchMode === "all"
-            ? wanted.every((t) => n.tags.includes(t))
-            : wanted.some((t) => n.tags.includes(t))
-        );
-      }
-      visible = filterNotes(visible, searchQuery);
+      const visible = filterNotes(
+        allNotes.filter((n) => matchesTagFilter(n.tags, tagFilter)),
+        searchQuery
+      );
 
       countSpan.textContent = `${visible.length} note${visible.length === 1 ? "" : "s"}`;
 
@@ -313,7 +188,7 @@ export function createNotesView(app) {
       for (const n of visible) {
         const item = document.createElement("button");
         item.className = `note-item ${n.path === selectedPath ? "selected" : ""}`;
-        if (sortMode === "zettel" && !searchQuery && !selectedTags.size && n.depth > 1) {
+        if (sortMode === "zettel" && !searchQuery && !tagFilter.tags.size && n.depth > 1) {
           item.style.paddingLeft = `${12 + Math.min(n.depth - 1, 4) * 16}px`;
         }
 

@@ -8,6 +8,7 @@ Minimalist, zero-dependency, local-first PWA companion for your `notes_hub` repo
 - **Exact `zettel.nvim` Parity:** Luhmann folgezettel IDs (`1`, `1a`, `1a1`, `1a1a`…), guided New Note wizard (next top-level, sibling, child, or validated custom ID → existing/new tags → title), exact frontmatter + `## References` template, Quick Capture (`0-inbox.md`), clickable `[[wikilinks]]`, backlinks, interactive checklists, and `dir="auto"` RTL/Arabic support.
 - **Exact `td` + `tdm` Parity:** Reads and writes `8b-todo system.md` in your exact `||` format — multi-WIP live timers, project-scoped tag suggestions, estimates (`~2h`), reviews, and `## micro tasks` auto-linked to your running task.
 - **Exact `habits` Parity:** Reads and writes `8a-habits tracker.md` — daily checkoffs, 14-day strip, current/best streaks, add/stop/resume.
+- **Tag filter:** `tags` in Notes and Tasks shows only the tags you pick (match any / all); tapping a `#tag` on a task does the same. Running tasks always stay visible.
 
 ## Local Preview (Zero Build Step)
 Run from inside `mininotes/`:

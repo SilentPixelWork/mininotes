@@ -941,6 +941,11 @@ button {
   flex-shrink: 0;
 }
 
+.task-filter-row {
+  grid-column: 1 / -1;
+  padding-top: 10px;
+}
+
 .today-summary {
   display: flex;
   flex-wrap: wrap;
